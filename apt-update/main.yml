@@ -3,7 +3,7 @@
   become_user: root
   tasks:
    - name: Upgrade all apt packages
-     apt: upgrade=dist force_apt_get=yes
+     apt: upgrade=dist update_cache=yes force_apt_get=yes
    - name: Check if a reboot is needed for Debian and Ubuntu boxes
      register: reboot_required_file
      stat: path=/var/run/reboot-required get_md5=no
