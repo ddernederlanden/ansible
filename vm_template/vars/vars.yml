@@ -1,0 +1,27 @@
+---
+bastion_ip:
+prox_ip: 1.2.3.4
+prox_host: nodename
+target_prox: nodename
+vm_name: debian-sid-daily
+vm_id: 9020
+vm_cores: 2
+vm_mem: 2048
+vm_storage_location: ssd
+vm_storage_size: 10
+wan_vlan: 1
+wan_ip: 1.1.1.2/24
+wan_gw: 1.1.1.1
+lan_vlan:
+lan_gw:
+api_username: "user@pam"
+api_passwd: "password"
+img_source_url: "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-genericcloud-amd64.qcow2"
+img_target_path: "/hdd/proxmox/template/iso/debian-11-genericcloud-amd64.qcow2"
+# VM template name
+template_name: debian-sid-daily
+
+# cloud-init configuration
+ci_user: 
+ci_password: 
+image_ostype: l26

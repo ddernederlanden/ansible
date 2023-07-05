@@ -1,0 +1,8 @@
+- hosts: all
+  become: yes
+  vars_files:
+    - vars/vars_priv.yml
+  pre_tasks:
+    - ansible.builtin.import_tasks: tasks/prox_requirements.yml
+  tasks:
+  - ansible.builtin.import_tasks: tasks/main.yml
