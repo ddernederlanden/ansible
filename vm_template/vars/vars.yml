@@ -1,5 +1,5 @@
 ---
-prox_ip: 10.26.3.4
+prox_ip: 1.2.3.4
 prox_host: nodename
 target_prox: nodename
 vm_cores: 2
@@ -8,15 +8,19 @@ vm_cpu: x86-64-v2
 vm_bios: ovmf
 vm_machine: q35
 vm_storage_location: ssd
-api_username: "user@pam"
-api_passwd: "password"
-public_keys: '/home/folder/with/public_keys/'
+api_username: "deploy@pve"
+#api_passwd: "password"
+api_token_id: "tokenid"
+api_token_secret: "tokensecret"
+public_keys: '/folder/with/public_keys/'
 
+# make sure /hdd/proxmox/images/0 exists, otherwise create a 0 folder in the directory based storage you use.
 template_defs:
   - vm_id: 9020
     template_name: "cloudimage-debian11"
     img_source_url: "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-genericcloud-amd64.qcow2"
-    img_target_path: "/tmp/debian-11-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-11-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-11-genericcloud-amd64.qcow2"
     ci_user: 
     ci_password: 
     image_ostype: l26
@@ -24,7 +28,8 @@ template_defs:
   - vm_id: 9021
     template_name: "cloudimage-debian12"
     img_source_url: "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2"
-    img_target_path: "/tmp/debian-12-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-12-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-12-genericcloud-amd64.qcow2"
     ci_user: 
     ci_password: 
     image_ostype: l26
@@ -32,7 +37,8 @@ template_defs:
   - vm_id: 9030
     template_name: "cloudimage-almalinux8"
     img_source_url: "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"
-    img_target_path: "/tmp/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"
+    img_import_path: "hdd:0/AlmaLinux-8-GenericCloud-latest.x86_64.qcow2"
     ci_user: 
     ci_password: 
     image_ostype: l26
@@ -40,7 +46,8 @@ template_defs:
   - vm_id: 9031
     template_name: "cloudimage-almalinux9"
     img_source_url: "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
-    img_target_path: "/tmp/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+    img_import_path: "hdd:0/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
     ci_user: 
     ci_password: 
     image_ostype: l26

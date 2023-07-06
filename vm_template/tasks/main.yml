@@ -3,9 +3,9 @@
   community.general.proxmox_kvm:
     api_host: "{{ prox_ip }}"
     api_user: "{{ api_username }}"
-    api_password: '{{ api_passwd }}'
-    #api_token_id: "{{ api_token_id }}"
-    #api_token_secret: "{{ proxmox_api_secret }}"
+    #api_password: '{{ api_passwd }}'
+    api_token_id: "{{ api_token_id }}"
+    api_token_secret: "{{ api_token_secret }}"
     vmid: "{{ item.vm_id }}"
     state: absent
   loop: "{{ template_defs }}"
@@ -34,7 +34,9 @@
     api_host: "{{ prox_ip }}"
     node: "{{ prox_host }}"
     api_user: '{{ api_username }}'
-    api_password: '{{ api_passwd }}'
+    #api_password: '{{ api_passwd }}'
+    api_token_id: "{{ api_token_id }}"
+    api_token_secret: "{{ api_token_secret }}"
     name: '{{ item.template_name }}'
     vmid: '{{ item.vm_id }}'
     bios: '{{ vm_bios }}'
@@ -51,7 +53,7 @@
     sshkeys: "{{ lookup('ansible.builtin.file', '/tmp/ssh_keys_file') }}"
     scsihw: 'virtio-scsi-single'
     scsi:
-      scsi0: "{{ vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_target_path }},format=qcow2"
+      scsi0: "{{ vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_import_path }},format=qcow2"
     ide:
       ide2: "{{ vm_storage_location }}:cloudinit,format=qcow2"
     efidisk0:
