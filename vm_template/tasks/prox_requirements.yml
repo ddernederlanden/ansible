@@ -6,7 +6,5 @@
   loop:
     - python3-apt
     - python3-pip
-
-#- name: install required pip modules
-#  ansible.builtin.pip:
-#    name: proxmoxer
+    - python3-proxmoxer
+  delegate_to: localhost
