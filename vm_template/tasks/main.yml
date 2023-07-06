@@ -54,8 +54,7 @@
     scsihw: 'virtio-scsi-single'
     scsi:
       scsi0: "{{ vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_import_path }},format=qcow2"
-    ide:
-      ide2: "{{ vm_storage_location }}:cloudinit,format=qcow2"
+      scsi1: "{{ vm_storage_location }}:cloudinit,format=qcow2"
     efidisk0:
       storage: "{{ vm_storage_location }}"
       format: qcow2
