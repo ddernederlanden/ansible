@@ -49,16 +49,16 @@
     ciuser: "{{ item.ci_user }}"
     cipassword: "{{ item.ci_password }}"
     sshkeys: "{{ lookup('ansible.builtin.file', '/tmp/ssh_keys_file') }}"
+    scsihw: 'virtio-scsi-single'
+    scsi:
+      scsi0: "{{ vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_target_path }},format=qcow2"
+    ide:
+      ide2: "{{ vm_storage_location }}:cloudinit,format=qcow2"
     efidisk0:
       storage: "{{ vm_storage_location }}"
       format: qcow2
       efitype: 4m
       pre_enrolled_keys: 0
-    scsihw: 'virtio-scsi-single'
-    scsi:
-      scsi0: "{{ vm_storage_location }}:0,iothread=1,discard=on,import-from={{ item.img_target_path }},format=qcow2"
-    ide:
-      ide2: "{{ vm_storage_location }}:cloudinit,format=qcow2"
     net:
       net0: 'virtio,bridge=vmbr0'
     template: true
