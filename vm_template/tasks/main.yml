@@ -48,8 +48,8 @@
     ostype: "{{ item.image_ostype }}"
     onboot: true
     agent: true
-    ciuser: "{{ item.ci_user }}"
-    cipassword: "{{ item.ci_password }}"
+    #ciuser: "{{ item.ci_user }}"
+    #cipassword: "{{ item.ci_password }}"
     sshkeys: "{{ lookup('ansible.builtin.file', '/tmp/ssh_keys_file') }}"
     scsihw: 'virtio-scsi-single'
     scsi:
