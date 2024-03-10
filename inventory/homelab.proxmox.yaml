@@ -2,8 +2,8 @@ plugin: community.general.proxmox
 url: https://zeus.vanderhoevenlaan.nl:8006
 validate_certs: true
 want_facts: true
-#user: ‘{{ PROX_USER }}’
-#password: ‘{{ PROX_PASSWD }}’
+user: ‘{{ PROX_USER }}’
+password: ‘{{ PROX_PASSWD }}’
 compose:
   ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
   ansible_user: root
