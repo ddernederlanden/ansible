@@ -5,5 +5,5 @@ want_facts: true
 #user: ‘{{ PROX_USER }}’
 #password: ‘{{ PROX_PASSWD }}’
 compose:
-  #ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
+  ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
   ansible_user: root
