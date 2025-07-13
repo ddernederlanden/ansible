@@ -6,7 +6,6 @@
      apt: upgrade=dist update_cache=yes force_apt_get=yes
      when: ansible_distribution in ("Debian", "Ubuntu")
    - name: Upgrade all dnf packages on RHEL
-   - name: Upgrade all packages
      ansible.builtin.dnf:
        name: "*"
        state: latest
