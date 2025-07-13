@@ -1,4 +1,4 @@
-plugin: community.general.proxmox
+plugin: community.proxmox.proxmox
 url: https://zeus.vanderhoevenlaan.nl:8006
 validate_certs: true
 want_facts: true
