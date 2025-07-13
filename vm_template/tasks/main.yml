@@ -1,6 +1,6 @@
 ---
 - name: Remove existing cloud image
-  community.general.proxmox_kvm:
+  community.proxmox.proxmox_kvm:
     api_host: "{{ prox_ip }}"
     api_user: "{{ api_username }}"
     #api_password: '{{ api_passwd }}'
@@ -30,7 +30,7 @@
   loop: "{{ template_defs }}"
 
 - name: Create new VM template from cloud-init image
-  community.general.proxmox_kvm:
+  community.proxmox.proxmox_kvm:
     api_host: "{{ prox_ip }}"
     node: "{{ prox_host }}"
     api_user: '{{ api_username }}'
