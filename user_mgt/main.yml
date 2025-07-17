@@ -10,11 +10,10 @@
         ssh_public_key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC98JQE4ZfuCCmCyTZOTTtO59/QzUtPqbOH8v8MMAaHUYRjW7QOttuBMOll11Mczzbb5R+NpAoRAGLDcMwNZo+9DMF4+g1tpEfB/HohM9eQopKQQJ5gDZvBDAmci9DR3v+n7OYv8FDDy5Tz0xmySxJqEEka85zdek7r/KGKLXYA+QnUrFXbVFKBv/Q29qzCZa/K3SBClOjXZD9UwLB++VnqLxg0uY8KxkZwE7XJsGb1eeqLUtzpYuRFfgY8FmYMBZV7OTYxRCHPhVc3lL7w4QSG2cDGIYwfRSdLPCJC2KVCOwg3RPEE+l2S1wLr+CpXUDsfdO2M1MJyYTj9xkkp55Lt david@DESKTOP-D89RB1O"
 
   tasks:
-    - name: Process user configuration for {{ item.name }}
-      loop: "{{ users_to_configure }}" # Loop through the list of users
-      # The 'loop_control' is optional but can make output cleaner
+    - name: Process user configuration for {{ user_item.name }} # Changed from item.name
+      loop: "{{ users_to_configure }}"
       loop_control:
-        loop_var: user_item
+        loop_var: user_item # This defines the variable name for each item in the loop
 
       block: # Use a block to group tasks for each user
         - name: Create user '{{ user_item.name }}'
