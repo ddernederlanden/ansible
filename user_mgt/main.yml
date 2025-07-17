@@ -1,0 +1,49 @@
+- hosts: all
+  name: configure linux user accounts
+  become: true
+  become_user: root
+
+  vars:
+    # Define a list of users, each with a name and their SSH public key
+    users_to_configure:
+      - name: david
+        ssh_public_key: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC98JQE4ZfuCCmCyTZOTTtO59/QzUtPqbOH8v8MMAaHUYRjW7QOttuBMOll11Mczzbb5R+NpAoRAGLDcMwNZo+9DMF4+g1tpEfB/HohM9eQopKQQJ5gDZvBDAmci9DR3v+n7OYv8FDDy5Tz0xmySxJqEEka85zdek7r/KGKLXYA+QnUrFXbVFKBv/Q29qzCZa/K3SBClOjXZD9UwLB++VnqLxg0uY8KxkZwE7XJsGb1eeqLUtzpYuRFfgY8FmYMBZV7OTYxRCHPhVc3lL7w4QSG2cDGIYwfRSdLPCJC2KVCOwg3RPEE+l2S1wLr+CpXUDsfdO2M1MJyYTj9xkkp55Lt david@DESKTOP-D89RB1O"
+
+  tasks:
+    - name: Process user configuration for {{ item.name }}
+      loop: "{{ users_to_configure }}" # Loop through the list of users
+      # The 'loop_control' is optional but can make output cleaner
+      loop_control:
+        loop_var: user_item
+
+      block: # Use a block to group tasks for each user
+        - name: Create user '{{ user_item.name }}'
+          ansible.builtin.user:
+            name: "{{ user_item.name }}"
+            state: present
+            shell: /bin/bash # Or your preferred shell
+            create_home: yes
+            home: "/home/{{ user_item.name }}"
+
+        - name: Ensure .ssh directory exists for '{{ user_item.name }}'
+          ansible.builtin.file:
+            path: "/home/{{ user_item.name }}/.ssh"
+            state: directory
+            mode: '0700'
+            owner: "{{ user_item.name }}"
+            group: "{{ user_item.name }}"
+
+        - name: Add public key for '{{ user_item.name }}'
+          ansible.builtin.authorized_key:
+            user: "{{ user_item.name }}"
+            state: present
+            key: "{{ user_item.ssh_public_key }}"
+            path: "/home/{{ user_item.name }}/.ssh/authorized_keys"
+            manage_dir: no # We already created it above
+
+        - name: Add '{{ user_item.name }}' to sudoers file
+          ansible.builtin.lineinfile:
+            path: /etc/sudoers
+            line: "{{ user_item.name }} ALL=(ALL) NOPASSWD: ALL" # Grants sudo without password. Consider 'ALL=(ALL) ALL' for password prompt.
+            validate: /usr/sbin/visudo -cf %s
+            state: present
