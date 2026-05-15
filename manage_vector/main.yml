@@ -1,0 +1,56 @@
+---
+- name: Installeer Vector op Debian en AlmaLinux
+  hosts: all
+  become: yes
+  vars:
+    logserver_hostname: "log.itty.nl"
+
+  tasks:
+    # --- OS SPECIFIEKE REPO SETUP ---
+    - name: Setup repo voor Debian
+      block:
+        - name: Installeer Debian afhankelijkheden
+          apt: { name: [curl, apt-transport-https], state: present }
+        - name: Voeg GPG sleutel toe
+          apt_key: { url: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public", state: present }
+        - name: Voeg repo toe
+          apt_repository: { repo: "deb https://apt.vector.dev stable vector", state: present, filename: vector }
+      when: ansible_distribution in ("Debian", "Ubuntu")
+
+    - name: Setup repo voor RedHat/AlmaLinux
+      yum_repository:
+        name: vector
+        description: Vector Repository
+        baseurl: https://yum.vector.dev/stable/vector-0/$basearch/
+        gpgkey: https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public
+      when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
+
+    # --- INSTALLATIE EN CONFIGURATIE ---
+    - name: Installeer Vector
+      package:
+        name: vector
+        state: present
+
+    - name: Pas Vector configuratie toe vanaf template
+      template:
+        src: templates/vector.yaml.j2
+        dest: /etc/vector/vector.yaml
+        owner: vector
+        group: vector
+        mode: '0644'
+      vars:
+        # Check of de huidige host de logserver is op basis van hostname
+        is_logserver: "{{ inventory_hostname == logserver_hostname or ansible_fqdn == logserver_hostname }}"
+      notify: Herstart Vector
+
+    - name: Zorg dat Vector draait
+      systemd:
+        name: vector
+        enabled: yes
+        state: started
+
+  handlers:
+    - name: Herstart Vector
+      systemd:
+        name: vector
+        state: restarted
