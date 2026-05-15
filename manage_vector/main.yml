@@ -5,7 +5,8 @@
   vars:
     logserver_hostname: "log.itty.nl"
     # Overgenomen uit het script:
-    gpg_key_url: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
+    gpg_key_url_apt: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
+    gpg_key_url_yum: "https://keys.datadoghq.com/DATADOG_RPM_KEY_CURRENT.public"
     apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
 
   tasks:
@@ -20,7 +21,7 @@
 
         - name: Download GPG sleutel en zet om naar de-armored format
           get_url:
-            url: "{{ gpg_key_url }}"
+            url: "{{ gpg_key_url_apt }}"
             dest: "/tmp/vector.pub"
           
         - name: De-armor GPG sleutel voor APT (moderne standaard)
@@ -44,7 +45,7 @@
         baseurl: "https://yum.vector.dev/stable/vector-0/$basearch/"
         gpgcheck: yes
         repo_gpgcheck: yes
-        gpgkey: "{{ gpg_key_url }}"
+        gpgkey: "{{ gpg_key_url_yum }}"
         enabled: yes
       when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
