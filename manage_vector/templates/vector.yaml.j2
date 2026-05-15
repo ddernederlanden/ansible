@@ -21,11 +21,11 @@ transforms:
 sinks:
   to_vlogs:
     type: elasticsearch
-    inputs: 
+    inputs:
       - rename_fields
-      {% if is_logserver | default(false) %}
+{% if is_logserver | default(false) %}
       - syslog_server
-      {% endif %}
+{% endif %}
     endpoint: http://log.itty.nl:8427/insert/elasticsearch/
     healthcheck:
       enabled: false
