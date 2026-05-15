@@ -1,37 +1,60 @@
 ---
-- name: Installeer Vector op Debian en AlmaLinux
+- name: Installeer Vector (Moderne Methode)
   hosts: all
   become: yes
   vars:
     logserver_hostname: "log.itty.nl"
+    # Overgenomen uit het script:
+    gpg_key_url: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
+    apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
 
   tasks:
-    # --- OS SPECIFIEKE REPO SETUP ---
-    - name: Setup repo voor Debian
+    # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
+    - name: Setup Vector Repo op Debian
       block:
-        - name: Installeer Debian afhankelijkheden
-          apt: { name: [curl, apt-transport-https], state: present }
-        - name: Voeg GPG sleutel toe
-          apt_key: { url: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public", state: present }
-        - name: Voeg repo toe
-          apt_repository: { repo: "deb https://apt.vector.dev stable vector", state: present, filename: vector }
+        - name: Zorg dat de keyring map bestaat
+          file:
+            path: /usr/share/keyrings
+            state: directory
+            mode: '0755'
+
+        - name: Download GPG sleutel en zet om naar de-armored format
+          get_url:
+            url: "{{ gpg_key_url }}"
+            dest: "/tmp/vector.pub"
+          
+        - name: De-armor GPG sleutel voor APT (moderne standaard)
+          shell: "cat /tmp/vector.pub | gpg --dearmor > {{ apt_keyring_path }}"
+          args:
+            creates: "{{ apt_keyring_path }}"
+
+        - name: Voeg Vector repository toe met signed-by
+          apt_repository:
+            repo: "deb [signed-by={{ apt_keyring_path }}] https://apt.vector.dev stable vector-0"
+            state: present
+            filename: vector
+            update_cache: yes
       when: ansible_distribution in ("Debian", "Ubuntu")
 
-    - name: Setup repo voor RedHat/AlmaLinux
+    # --- ALMALINUX / REDHAT SECTIE ---
+    - name: Setup Vector Repo op AlmaLinux
       yum_repository:
         name: vector
         description: Vector Repository
-        baseurl: https://yum.vector.dev/stable/vector-0/$basearch/
-        gpgkey: https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public
+        baseurl: "https://yum.vector.dev/stable/vector-0/$basearch/"
+        gpgcheck: yes
+        repo_gpgcheck: yes
+        gpgkey: "{{ gpg_key_url }}"
+        enabled: yes
       when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
-    # --- INSTALLATIE EN CONFIGURATIE ---
-    - name: Installeer Vector
+    # --- ALGEMENE INSTALLATIE & CONFIG ---
+    - name: Installeer Vector package
       package:
         name: vector
         state: present
 
-    - name: Pas Vector configuratie toe vanaf template
+    - name: Plaats Vector configuratie (J2 Template)
       template:
         src: templates/vector.yaml.j2
         dest: /etc/vector/vector.yaml
@@ -39,11 +62,10 @@
         group: vector
         mode: '0644'
       vars:
-        # Check of de huidige host de logserver is op basis van hostname
-        is_logserver: "{{ inventory_hostname == logserver_hostname or ansible_fqdn == logserver_hostname }}"
+        is_logserver: "{{ inventory_hostname == logserver_hostname }}"
       notify: Herstart Vector
 
-    - name: Zorg dat Vector draait
+    - name: Activeer Vector service
       systemd:
         name: vector
         enabled: yes
