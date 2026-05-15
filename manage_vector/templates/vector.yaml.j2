@@ -1,0 +1,35 @@
+sources:
+{% if is_logserver | default(false) %}
+  syslog_server:
+    type: syslog
+    address: 0.0.0.0:514
+    mode: udp
+{% endif %}
+
+  local_journal:
+    type: journald
+
+transforms:
+  rename_fields:
+    type: remap
+    inputs: [local_journal]
+    source: |
+      .unit = ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
+      .exe = ._EXE || "unknown"
+      .comm = ._COMM || "unknown"
+
+sinks:
+  to_vlogs:
+    type: elasticsearch
+    inputs:
+      - rename_fields
+{% if is_logserver | default(false) %}
+      - syslog_server
+{% endif %}
+    endpoint: http://log.itty.nl:8427/insert/elasticsearch/
+    healthcheck:
+      enabled: false
+    query:
+      _msg_field: "message"
+      _stream_fields: "host,unit,exe,comm"
+      _time_field: "timestamp"

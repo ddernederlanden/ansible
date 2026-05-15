@@ -34,6 +34,15 @@ template_defs:
     ci_password: null
     image_ostype: l26
 
+  - vm_id: 9022
+    template_name: "cloudimage-debian13"
+    img_source_url: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-13-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-13-genericcloud-amd64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26
+
   - vm_id: 9030
     template_name: "cloudimage-almalinux8"
     img_source_url: "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-UEFI-latest.x86_64.qcow2"
