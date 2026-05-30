@@ -35,8 +35,8 @@ transforms:
         .exe = "file_source"
         .comm = "file_source"
         
-        # Haal de mapnaam op uit het pad (bijv. 'nginx' uit '/var/log/nginx/access.log')
-        captures = match(.file, r'^/var/log/(?P<app>[^/]+)/')
+        # FIX: string!() en match!() toegevoegd om type-errors te voorkomen
+        captures = match!(string!(.file), r'^/var/log/(?P<app>[^/]+)/')
         
         if exists(captures) && exists(captures.app) {
           .unit = captures.app
