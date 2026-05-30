@@ -9,14 +9,58 @@ sources:
   local_journal:
     type: journald
 
+  # Eén enkele source die dynamisch alle applicatiemappen ontdekt
+  auto_discover_files:
+    type: file
+    include:
+      - /var/log/*/*.log
+    exclude:
+      - /var/log/journal/**/*
+      - /var/log/installer/**/*
+    data_dir: /var/lib/vector
+
 transforms:
+  # Transformatie 1: Voor alle lokale data (journald + ontdekte bestanden)
   rename_fields:
     type: remap
-    inputs: [local_journal]
+    inputs: 
+      - local_journal
+      - auto_discover_files
     source: |
       .unit = ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
       .exe = ._EXE || "unknown"
       .comm = ._COMM || "unknown"
+
+      if exists(.file) {
+        .exe = "file_source"
+        .comm = "file_source"
+        
+        # We zetten .file om naar string en splitsen op '/'
+        # Dit kan NOOIT falen (infallible), dus geen gedoe met error assignments
+        path_parts = split(string(.file) ?? "", "/")
+        
+        if path_parts[3] != null {
+          .unit = path_parts[3]
+        } else {
+          .unit = "generic_file"
+        }
+      }
+
+{% if is_logserver | default(false) %}
+  # Transformatie 2: Alleen voor de netwerk-syslog (voldoet aan _stream_fields)
+  format_syslog:
+    type: remap
+    inputs:
+      - syslog_server
+    source: |
+      .unit = .appname || "network_device"
+      .exe = "network"
+      .comm = "network"
+      
+      if !exists(.host) {
+        .host = .hostname || "unknown_device"
+      }
+{% endif %}
 
 sinks:
   to_vlogs:
@@ -24,7 +68,7 @@ sinks:
     inputs:
       - rename_fields
 {% if is_logserver | default(false) %}
-      - syslog_server
+      - format_syslog
 {% endif %}
     endpoint: http://log.itty.nl:8427/insert/elasticsearch/
     healthcheck:

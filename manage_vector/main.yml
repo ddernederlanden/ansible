@@ -1,10 +1,9 @@
 ---
-- name: Installeer Vector (Moderne Methode)
+- name: Installeer Vector met Auto-Discovery
   hosts: all
   become: yes
   vars:
     logserver_hostname: "log.itty.nl"
-    # Overgenomen uit het script:
     gpg_key_url_apt: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
     gpg_key_url_yum: "https://keys.datadoghq.com/DATADOG_RPM_KEY_CURRENT.public"
     apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
@@ -54,6 +53,18 @@
       package:
         name: vector
         state: present
+
+    - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
+      ansible.builtin.user:
+        name: vector
+        groups:
+          - www-data
+          - mysql
+          - zabbix
+          - adm
+        append: yes
+      failed_when: false
+      notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)
       template:
