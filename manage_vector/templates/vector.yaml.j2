@@ -35,11 +35,12 @@ transforms:
         .exe = "file_source"
         .comm = "file_source"
         
-        # FIX: string!() en match!() toegevoegd om type-errors te voorkomen
-        captures = match!(string!(.file), r'^/var/log/(?P<app>[^/]+)/')
+        # De onfeilbare manier in VRL: we vangen een eventuele fout direct op met ', err'
+        # Hierdoor start Vector ALTIJD, wat er ook in .file staat.
+        captures, err = match(string!(.file), r'^/var/log/(?P<app>[^/]+)/')
         
-        if exists(captures) && exists(captures.app) {
-          .unit = captures.app
+        if err == null && captures != null && json!(captures).app != null {
+          .unit = string!(json!(captures).app)
         } else {
           .unit = "generic_file"
         }
