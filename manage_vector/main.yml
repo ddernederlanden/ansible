@@ -1,5 +1,5 @@
 ---
-- name: Installeer Vector (Moderne Methode)
+- name: Installeer Vector met Auto-Discovery
   hosts: all
   become: yes
   vars:
@@ -9,41 +9,6 @@
     apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
 
   tasks:
-    # --- DYNAMISCHE LOG-DETECTIE SECTIE ---
-    - name: Verzamel status van alle systeemservices
-      ansible.builtin.service_facts:
-
-    - name: Bepaal dynamisch welke logbestanden Vector moet oppakken
-      ansible.builtin.set_fact:
-        dynamic_vector_app_logs: >-
-          {{
-            [
-              { 
-                'name': 'nginx', 
-                'path': '/var/log/nginx/*.log', 
-                'group': 'www-data' 
-              } if ansible_facts.services | select('match', '^nginx\.service$') | map('extract', ansible_facts.services) | selectattr('state', 'equalto', 'running') | list | length > 0 else none,
-              
-              { 
-                'name': 'php', 
-                'path': '/var/log/php*.log', 
-                'group': 'www-data' 
-              } if ansible_facts.services | select('match', '^php.*-fpm\.service$') | map('extract', ansible_facts.services) | selectattr('state', 'equalto', 'running') | list | length > 0 else none,
-              
-              { 
-                'name': 'mariadb', 
-                'path': '/var/log/mysql/*.log', 
-                'group': 'mysql' 
-              } if ansible_facts.services | select('match', '^(mariadb|mysql)\.service$') | map('extract', ansible_facts.services) | selectattr('state', 'equalto', 'running') | list | length > 0 else none,
-              
-              { 
-                'name': 'zabbix', 
-                'path': '/var/log/zabbix/*.log', 
-                'group': 'zabbix' 
-              } if ansible_facts.services | select('match', '^zabbix-(server|agent2?)\.service$') | map('extract', ansible_facts.services) | selectattr('state', 'equalto', 'running') | list | length > 0 else none
-            ] | reject('none') | list
-          }}
-
     # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
     - name: Setup Vector Repo op Debian
       block:
@@ -89,15 +54,16 @@
         name: vector
         state: present
 
-    # Rechten moeten gezet worden ná installatie (zodat de 'vector' unix-user bestaat)
-    # maar vóórdat de template herstart wordt.
-    - name: Zorg dat de Vector-gebruiker rechten heeft op de actieve service-logs
+    - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
       ansible.builtin.user:
         name: vector
-        groups: "{{ item.group }}"
+        groups:
+          - www-data
+          - mysql
+          - zabbix
+          - adm
         append: yes
-      loop: "{{ dynamic_vector_app_logs }}"
-      when: dynamic_vector_app_logs | length > 0
+      failed_when: false
       notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)

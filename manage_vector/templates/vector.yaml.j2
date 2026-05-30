@@ -9,23 +9,23 @@ sources:
   local_journal:
     type: journald
 
-{% for app in dynamic_vector_app_logs | default([]) %}
-  app_file_{{ app.name }}:
+  # Eén enkele source die dynamisch alle applicatiemappen ontdekt
+  auto_discover_files:
     type: file
     include:
-      - "{{ app.path }}"
+      - /var/log/*/*.log
+    exclude:
+      - /var/log/journal/**/*
+      - /var/log/installer/**/*
     data_dir: /var/lib/vector
-{% endfor %}
 
 transforms:
-  # Transformatie 1: Alleen voor lokale logs (journald + bestanden)
+  # Transformatie 1: Voor alle lokale data (journald + ontdekte bestanden)
   rename_fields:
     type: remap
     inputs: 
       - local_journal
-{% for app in dynamic_vector_app_logs | default([]) %}
-      - app_file_{{ app.name }}
-{% endfor %}
+      - auto_discover_files
     source: |
       .unit = ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
       .exe = ._EXE || "unknown"
@@ -34,11 +34,14 @@ transforms:
       if exists(.file) {
         .exe = "file_source"
         .comm = "file_source"
-        if exists(.metadata.source_id) {
-          # string!() en replace!() dwingen Vector om de types te accepteren
-          .unit = replace!(string!(.metadata.source_id), "app_file_", "")
+        
+        # Haal de mapnaam op uit het pad (bijv. 'nginx' uit '/var/log/nginx/access.log')
+        captures = match(.file, r'^/var/log/(?P<app>[^/]+)/')
+        
+        if exists(captures) && exists(captures.app) {
+          .unit = captures.app
         } else {
-          .unit = "custom_file"
+          .unit = "generic_file"
         }
       }
 
