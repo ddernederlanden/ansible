@@ -35,7 +35,8 @@ transforms:
         .exe = "file_source"
         .comm = "file_source"
         if exists(.metadata.source_id) {
-          .unit = replace(.metadata.source_id, "app_file_", "")
+          # string!() en replace!() dwingen Vector om de types te accepteren
+          .unit = replace!(string!(.metadata.source_id), "app_file_", "")
         } else {
           .unit = "custom_file"
         }
@@ -52,7 +53,6 @@ transforms:
       .exe = "network"
       .comm = "network"
       
-      # Zorg dat 'host' gevuld is voor VictoriaMetrics stream
       if !exists(.host) {
         .host = .hostname || "unknown_device"
       }
