@@ -9,23 +9,46 @@ sources:
   local_journal:
     type: journald
 
+{% for app in dynamic_vector_app_logs | default([]) %}
+  app_file_{{ app.name }}:
+    type: file
+    include:
+      - "{{ app.path }}"
+    data_dir: /var/lib/vector
+{% endfor %}
+
 transforms:
   rename_fields:
     type: remap
-    inputs: [local_journal]
+    inputs: 
+      - local_journal
+{% if is_logserver | default(false) %}
+      - syslog_server
+{% endif %}
+{% for app in dynamic_vector_app_logs | default([]) %}
+      - app_file_{{ app.name }}
+{% endfor %}
     source: |
-      .unit = ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
+      .unit = ._SYSTEMD_UNIT || .appname || .SYSLOG_IDENTIFIER || "unknown"
       .exe = ._EXE || "unknown"
       .comm = ._COMM || "unknown"
+
+      if exists(.file) {
+        .exe = "file_source"
+        .comm = "file_source"
+        
+        if exists(.metadata.source_id) {
+          .unit = replace(.metadata.source_id, "app_file_", "")
+        } else {
+          .unit = "custom_file"
+        }
+      }
 
 sinks:
   to_vlogs:
     type: elasticsearch
     inputs:
       - rename_fields
-{% if is_logserver | default(false) %}
-      - syslog_server
-{% endif %}
     endpoint: http://log.itty.nl:8427/insert/elasticsearch/
     healthcheck:
       enabled: false
