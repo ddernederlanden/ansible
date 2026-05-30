@@ -35,12 +35,12 @@ transforms:
         .exe = "file_source"
         .comm = "file_source"
         
-        # De onfeilbare manier in VRL: we vangen een eventuele fout direct op met ', err'
-        # Hierdoor start Vector ALTIJD, wat er ook in .file staat.
-        captures, err = match(string!(.file), r'^/var/log/(?P<app>[^/]+)/')
+        # We zetten .file om naar string en splitsen op '/'
+        # Dit kan NOOIT falen (infallible), dus geen gedoe met error assignments
+        path_parts = split(string(.file) ?? "", "/")
         
-        if err == null && captures != null && json!(captures).app != null {
-          .unit = string!(json!(captures).app)
+        if path_parts[3] != null {
+          .unit = path_parts[3]
         } else {
           .unit = "generic_file"
         }
