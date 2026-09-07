@@ -70,7 +70,7 @@ sinks:
 {% if is_logserver | default(false) %}
       - format_syslog
 {% endif %}
-    endpoint: http://log.itty.nl:8427/insert/elasticsearch/
+    endpoint: http://oss01.itty.nl:8427/insert/elasticsearch/
     healthcheck:
       enabled: false
     query:
