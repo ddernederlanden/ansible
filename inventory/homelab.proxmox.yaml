@@ -7,3 +7,6 @@ want_facts: true
 compose:
   ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
   ansible_user: root
+keyed_groups:
+  - key: proxmox_tags
+    prefix: tag
