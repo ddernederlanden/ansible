@@ -4,18 +4,18 @@
   tasks:
    - name: Upgrade all apt packages
      apt: upgrade=dist update_cache=yes force_apt_get=yes
-     when: ansible_distribution in ("Debian", "Ubuntu")
+     when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
    - name: Upgrade all dnf packages on RHEL
      ansible.builtin.dnf:
        name: "*"
        state: latest
-     when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
+     when: ansible_facts['distribution'] in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
    - name: Check if a reboot is needed for Debian and Ubuntu boxes
      register: reboot_required_file
      stat:
        path: /var/run/reboot-required
        get_checksum: false
-     when: ansible_distribution in ("Debian", "Ubuntu")
+     when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
 
    - name: Reboot the Debian or Ubuntu server
      reboot:
