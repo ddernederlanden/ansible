@@ -6,7 +6,7 @@ want_facts: true
 #password: ‘{{ PROX_PASSWD }}’
 compose:
   ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
-  ansible_user: root
+  ansible_user: "{{ 'debian' if proxmox_name in ['immich', 'frigate', 'web01', 'oss01'] else 'root' }}"
 keyed_groups:
   - key: proxmox_tags_parsed
     prefix: tag
