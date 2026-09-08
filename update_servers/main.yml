@@ -12,8 +12,11 @@
      when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
    - name: Check if a reboot is needed for Debian and Ubuntu boxes
      register: reboot_required_file
-     stat: path=/var/run/reboot-required get_md5=no
+     stat:
+       path: /var/run/reboot-required
+       get_checksum: false
      when: ansible_distribution in ("Debian", "Ubuntu")
+
    - name: Reboot the Debian or Ubuntu server
      reboot:
        msg: "Reboot initiated by Ansible due to kernel updates"
