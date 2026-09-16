@@ -4,10 +4,12 @@ validate_certs: true
 want_facts: true
 #user: ‘{{ PROX_USER }}’
 #password: ‘{{ PROX_PASSWD }}’
+#user: "{{ lookup('env', 'PM_USER') }}"
+#password: "{{ lookup('env', 'PM_PASS') }}"
 compose:
   ansible_host: >-
-    {% if proxmox_type is defined and proxmox_type == 'node' %}
-      {{ (ansible_net_interfaces.get('mgmt', {})).get('ipv4', {}).get('address', '') }}
+    {% if inventory_hostname == 'zeus' %}
+      10.26.3.4
     {% else %}
       {{ proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0] }}
     {% endif %}
