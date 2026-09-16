@@ -7,12 +7,7 @@ want_facts: true
 #user: "{{ lookup('env', 'PM_USER') }}"
 #password: "{{ lookup('env', 'PM_PASS') }}"
 compose:
-  ansible_host: >-
-    {% if inventory_hostname == 'zeus' %}
-      10.26.3.4
-    {% else %}
-      {{ proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0] }}
-    {% endif %}
+  ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
 keyed_groups:
   - key: proxmox_tags_parsed
     prefix: tag
