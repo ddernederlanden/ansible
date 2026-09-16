@@ -1,7 +1,7 @@
 ---
 - name: Installeer Vector met Auto-Discovery
   hosts: all
-  become: yes
+  become: true
   vars:
     logserver_hostname: "oss01.itty.nl"
     gpg_key_url_apt: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
@@ -16,46 +16,47 @@
   tasks:
     # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
     - name: Setup Vector Repo op Debian
+      when: ansible_distribution in ("Debian", "Ubuntu")
       block:
         - name: Zorg dat de keyring map bestaat
-          file:
+          ansible.builtin.file:
             path: /usr/share/keyrings
             state: directory
             mode: '0755'
 
         - name: Download GPG sleutel en zet om naar de-armored format
-          get_url:
+          ansible.builtin.get_url:
             url: "{{ gpg_key_url_apt }}"
             dest: "/tmp/vector.pub"
+            mode: '0644'
 
         - name: De-armor GPG sleutel voor APT (moderne standaard)
-          shell: "cat /tmp/vector.pub | gpg --dearmor > {{ apt_keyring_path }}"
-          args:
+          ansible.builtin.command:
+            cmd: gpg --dearmor -o {{ apt_keyring_path }} /tmp/vector.pub
             creates: "{{ apt_keyring_path }}"
 
         - name: Voeg Vector repository toe met signed-by
-          apt_repository:
+          ansible.builtin.apt_repository:
             repo: "deb [signed-by={{ apt_keyring_path }}] https://apt.vector.dev stable vector-0"
             state: present
             filename: vector
-            update_cache: yes
-      when: ansible_distribution in ("Debian", "Ubuntu")
+            update_cache: true
 
     # --- ALMALINUX / REDHAT SECTIE ---
     - name: Setup Vector Repo op AlmaLinux
-      yum_repository:
+      ansible.builtin.yum_repository:
         name: vector
         description: Vector Repository
         baseurl: "https://yum.vector.dev/stable/vector-0/$basearch/"
-        gpgcheck: yes
-        repo_gpgcheck: yes
+        gpgcheck: true
+        repo_gpgcheck: true
         gpgkey: "{{ gpg_key_url_yum }}"
-        enabled: yes
+        enabled: true
       when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
     # --- ALGEMENE INSTALLATIE & CONFIG ---
     - name: Installeer Vector package
-      package:
+      ansible.builtin.package:
         name: vector
         state: present
 
@@ -67,7 +68,10 @@
 
     - name: Bepaal of de docker_logs source enabled wordt
       ansible.builtin.set_fact:
-        vector_docker_enabled: "{{ (docker_socket.stat.exists | bool) if vector_docker_enabled | default('auto') == 'auto' else (vector_docker_enabled | bool) }}"
+        vector_docker_enabled: >-
+          {{ (docker_socket.stat.exists | bool)
+             if vector_docker_enabled | default('auto') == 'auto'
+             else (vector_docker_enabled | bool) }}
 
     # --- GROEPEN (alleen groepen die daadwerkelijk bestaan op deze host) ---
     - name: Lees bestaande log-groepen uit /etc/group
@@ -79,12 +83,12 @@
       ansible.builtin.user:
         name: vector
         groups: "{{ existing_groups.stdout_lines | map('split', ':') | map('first') | list }}"
-        append: yes
+        append: true
       when: existing_groups.stdout_lines | length > 0
       notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)
-      template:
+      ansible.builtin.template:
         src: templates/vector.yaml.j2
         dest: /etc/vector/vector.yaml
         owner: vector
@@ -102,13 +106,13 @@
       failed_when: vector_validate.rc != 0
 
     - name: Activeer Vector service
-      systemd:
+      ansible.builtin.systemd:
         name: vector
-        enabled: yes
+        enabled: true
         state: started
 
   handlers:
     - name: Herstart Vector
-      systemd:
+      ansible.builtin.systemd:
         name: vector
         state: restarted

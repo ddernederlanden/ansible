@@ -33,7 +33,7 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - **Docker detection**: `stat /var/run/docker.sock` → `set_fact vector_docker_enabled`. Play var defaults to `auto`; inventory can force `true`/`false` per host/group.
 - **Group membership fix**: the old task added `www-data/mysql/zabbix/adm` with `failed_when: false` — on any host missing one of those groups the whole task failed and *no* group was added at all. Now: `getent group www-data mysql zabbix adm docker` → only existing groups are appended (and `docker` is included when present).
 - **New validation task**: `vector validate --no-environment /etc/vector/vector.yaml` after the template, before restart — fails the run on config/VRL errors instead of leaving Vector in a broken state. `--no-environment` is required so validation doesn't try to bind :514 while the service is running (verified: it compiles all VRL programs and exits non-zero on errors).
-- Repo setup, package install, systemd enable/start, restart handler: unchanged.
+- Repo setup: GPG de-armor now pipe-free (`gpg --dearmor -o out in`), download mode pinned; otherwise unchanged. Package install, systemd enable/start, restart handler: unchanged.
 
 ## Live data discovery (VictoriaLogs / Grafana)
 
@@ -58,15 +58,50 @@ VictoriaLogs datasource: id `1`, uid `PD775F2863313E6C7`, type `victoriametrics-
 - **Journald raw fields** present live: `_SYSTEMD_UNIT`, `_EXE`, `_COMM`, `SYSLOG_IDENTIFIER`, `_PID`, `_CMDLINE`, `_BOOT_ID`, `__SEQNUM`, ... → these become VL labels today; the new template strips them (unit/exe/comm already carry the useful values).
 - **Docker events live**: `container_name` stable across container recreation (good `unit` choice); `container_id` changes per recreation (stripped); `label` is an object (not indexable as a label — stripped).
 
+### Concrete live event samples (pulled 2026-09-16)
+
+**journald** (`host:"web01" AND source_type:"journald"`) — CRON event, shows the raw fields the new template strips:
+```json
+{"message": "(www-data) CMD (php8.3 -f /mnt/vdb/websites/nc.itty.nl/html/cron.php)",
+ "SYSLOG_IDENTIFIER": "CRON", "SYSLOG_PID": "507719", "SYSLOG_TIMESTAMP": "Sep 10 02:00:01 ",
+ "_AUDIT_LOGINUID": "33", "_BOOT_ID": "9c013f57...", "_CAP_EFFECTIVE": "0",
+ "_CMDLINE": "/bin/sh -c \"php8.3 ...\"", "_COMM": "sh", "_EXE": "/usr/bin/dash",
+ "_GID": "0", "_MACHINE_ID": "0a763653...", "_PID": "507719", "_RUNTIME_SCOPE": "system",
+ "_SELINUX_CONTEXT": "unconfined\n", "_SOURCE_REALTIME_TIMESTAMP": "1788998401229153",
+ "_SYSTEMD_CGROUP": "/system.slice/...", ...}
+```
+→ with the new template this becomes `unit:"CRON.service"`, `exe:"/usr/bin/dash"`, `comm:"sh"` and all raw fields are gone.
+
+**file** (`source_type:"file"`) — confirms the path-based unit logic in production:
+```json
+{"message": "2026-09-10 03:14:48,518 INFO Starting unattended upgrades script",
+ "file": "/var/log/unattended-upgrades/unattended-upgrades.log", "host": "jellyfin",
+ "unit": "unattended-upgrades", "exe": "file_source", "comm": "file_source", "source_type": "file"}
+```
+
+**syslog** (`source_type:"syslog"`) — hass (zigbee2mqtt, message carries hostname) and sw-vc (fpc1):
+```json
+{"message": "[2026-09-09 22:14:45] info: \tz2m:mqtt: MQTT publish: ...",
+ "host": "hass", "unit": "app_45df7312_zigbee2mqtt", "exe": "network", "comm": "network",
+ "source_type": "syslog"}
+{"message": "tvp_drv_syspld_read: i2c access retry count 45",
+ "host": "sw-vc", "hostname": "sw-vc", "appname": "fpc1", "unit": "fpc1",
+ "facility": "local4", "severity": "info", "source_ip": "10.26.3.6",
+ "exe": "network", "comm": "network", "source_type": "syslog"}
+```
+
+**docker** — no events in the last 90 days (the docker source did not exist before this change; jellyfin on that host is a systemd service, not a container). Field behavior verified against Vector docs + local `vector vrl` tests instead.
+
 ### Queries used
 ```bash
 # list data sources
 curl -s -u <grafana-user>:<grafana-pass> http://10.26.8.20:3000/api/datasources
 
 # run a VictoriaLogs query through the Grafana datasource proxy
+# NOTE: the victoriametrics-logs-datasource plugin expects the log query in `expr`
 curl -s -u <grafana-user>:<grafana-pass> 'http://10.26.8.20:3000/api/ds/query' \
   -H 'Content-Type: application/json' \
-  -d '{"queries":[{"refId":"A","datasource":{"uid":"PD775F2863313E6C7"},"query":"* | SELECT _stream, count() GROUP BY _stream ORDER BY count DESC LIMIT 20","format":"table"}],"from":"now-24h","to":"now"}'
+  -d '{"queries":[{"refId":"A","datasource":{"uid":"PD775F2863313E6C7"},"expr":"host:\"web01\" AND source_type:\"journald\" | LIMIT 1","format":"table"}],"from":"now-7d","to":"now"}'
 ```
 
 ## VRL semantics (empirically verified with `vector vrl` CLI, Vector 0.57.0)
@@ -90,7 +125,7 @@ curl -s -u <grafana-user>:<grafana-pass> 'http://10.26.8.20:3000/api/ds/query' \
 3. **Topology verified** with `vector graph -c <rendered>`: correct source→transform→sink wiring per variant (docker/syslog paths appear only when enabled).
 4. **Runtime smoke test**: real Vector 0.57.0 ran the file→normalize_local→console pipeline on live-tailed files; events emitted with all stream fields, zero errors/warnings.
 5. **Sink options validated**: `api_version: v8` + `compression: gzip` accepted by Vector 0.57 ES sink schema.
-6. **Playbook syntax check** via `ansible-playbook --syntax-check` (ansible-core in container): passes; only pre-existing deprecation warning for `apt_repository` (kept intentionally — still supported, avoids breaking older Ansible versions).
+6. **Playbook checks** (ansible-core + ansible-lint in container): `ansible-playbook --syntax-check` passes and `ansible-lint` passes with **0 failures / 0 warnings at the production profile** after cleanup: FQCN prefixes on all builtin modules, `yes`→`true`, long set_fact line folded, GPG de-armor rewritten as pipe-free `gpg --dearmor -o out in` (verified against the real Datadog key), `get_url` mode pinned, block `when`/`block` key order fixed. Note: `apt_repository` is kept (still supported; only a deprecation notice on very recent ansible-core) to avoid breaking older Ansible versions.
 
 ## Notes / follow-ups (not done on purpose)
 
