@@ -8,6 +8,11 @@
     gpg_key_url_yum: "https://keys.datadoghq.com/DATADOG_RPM_KEY_CURRENT.public"
     apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
 
+    # Docker-log source enablement per host.
+    #   auto (default): enabled when /var/run/docker.sock exists on the host
+    #   true/false     : force on/off (override from inventory if needed)
+    vector_docker_enabled: auto
+
   tasks:
     # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
     - name: Setup Vector Repo op Debian
@@ -22,7 +27,7 @@
           get_url:
             url: "{{ gpg_key_url_apt }}"
             dest: "/tmp/vector.pub"
-          
+
         - name: De-armor GPG sleutel voor APT (moderne standaard)
           shell: "cat /tmp/vector.pub | gpg --dearmor > {{ apt_keyring_path }}"
           args:
@@ -54,16 +59,28 @@
         name: vector
         state: present
 
+    # --- DOCKER DETECTIE (gate voor de docker_logs source) ---
+    - name: Detecteer Docker daemon socket
+      ansible.builtin.stat:
+        path: /var/run/docker.sock
+      register: docker_socket
+
+    - name: Bepaal of de docker_logs source enabled wordt
+      ansible.builtin.set_fact:
+        vector_docker_enabled: "{{ (docker_socket.stat.exists | bool) if vector_docker_enabled | default('auto') == 'auto' else (vector_docker_enabled | bool) }}"
+
+    # --- GROEPEN (alleen groepen die daadwerkelijk bestaan op deze host) ---
+    - name: Lees bestaande log-groepen uit /etc/group
+      ansible.builtin.command: "getent group www-data mysql zabbix adm docker"
+      register: existing_groups
+      changed_when: false
+
     - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
       ansible.builtin.user:
         name: vector
-        groups:
-          - www-data
-          - mysql
-          - zabbix
-          - adm
+        groups: "{{ existing_groups.stdout_lines | map('split', ':') | map('first') | list }}"
         append: yes
-      failed_when: false
+      when: existing_groups.stdout_lines | length > 0
       notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)
@@ -76,6 +93,13 @@
       vars:
         is_logserver: "{{ inventory_hostname == logserver_hostname }}"
       notify: Herstart Vector
+
+    # --- VALIDATIE (vang config/VRL-fouten vóór de herstart) ---
+    - name: Valideer Vector configuratie
+      ansible.builtin.command: "vector validate --no-environment /etc/vector/vector.yaml"
+      register: vector_validate
+      changed_when: false
+      failed_when: vector_validate.rc != 0
 
     - name: Activeer Vector service
       systemd:
