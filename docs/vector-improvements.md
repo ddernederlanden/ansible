@@ -1,5 +1,7 @@
 # Vector config improvement — task list & progress log
 
+**Status: COMPLETE** — all tasks done; branch ready for testing. All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings).
+
 Branch: `feat/vector-improvements` (based on `main`)
 Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml.j2`
 
