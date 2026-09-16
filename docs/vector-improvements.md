@@ -1,6 +1,6 @@
 # Vector config improvement — task list & progress log
 
-**Status: COMPLETE** — all tasks done; branch ready for testing. All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings).
+**Status: COMPLETE** — all tasks done; branch ready for testing. All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below.
 
 Branch: `feat/vector-improvements` (based on `main`)
 Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml.j2`
@@ -17,6 +17,8 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - [x] 8. Update playbook tasks: gather docker fact (stat on socket), group membership fix, add validation task (`vector validate --no-environment`)
 - [x] 9. Render all 4 host variants (logserver/client × docker/no-docker) and validate each with real Vector 0.57.0 + topology check + runtime smoke test
 - [x] 10. Commit + final summary of changes
+- [x] 11. Parse cron messages into queryable labels (`cron_user`/`cron_action`/`cron_detail`) — grounded in live VL data, tested with `vector vrl`
+- [x] 12. Remove Grafana credentials from the docs and from branch history (local rewrite)
 
 ## Summary of changes
 
@@ -27,6 +29,7 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
   - journald: `unit/exe/comm` from `._SYSTEMD_UNIT`/`SYSLOG_IDENTIFIER`, `._EXE`, `._COMM` with `"unknown"` fallbacks.
   - file: `unit` derived from path `/var/log/<app>/<file>.log` → `<app>` (length-guarded index access; defensive `generic_file` fallback), `exe/comm = "file_source"`.
   - **Strips raw journald internals** that would become unbounded/high-cardinality VictoriaLogs labels: `__SEQNUM`, `__SEQNUM_ID`, `__MONOTONIC_TIMESTAMP`, `__REALTIME_TIMESTAMP`, `_PID`, `_BOOT_ID`, `_CMDLINE`, `_CAP_EFFECTIVE`, `_SYSTEMD_INVOCATION_ID`, `_MACHINE_ID`, `_GID`, `_UID`, `_SELINUX_CONTEXT`, `_RUNTIME_SCOPE`, `_SOURCE_REALTIME_TIMESTAMP`, `_STREAM_ID`, `_SYSTEMD_CGROUP`, `_SYSTEMD_SLICE`, `._AUDIT_LOGINUID`, `._AUDIT_SESSION`, `SYSLOG_PID`, `SYSLOG_TIMESTAMP`.
+  - **Cron parsing**: when `SYSLOG_IDENTIFIER == "cron"`, the message shape `(user) ACTION (detail)` is parsed into labels `cron_user`, `cron_action`, `cron_detail` (guarded regex, no errors on non-matching or missing fields). See "Cron message handling" below.
   - Maps `._TRANSPORT` → `.transport` (clean label for e.g. `transport:"kernel"` queries).
 - **`format_syslog` → `normalize_syslog`** (logserver only): keeps `unit = appname || "network_device"`, `exe/comm = "network"`; replaces the dead `if !exists(.host)` branch (Vector always sets `.host` on syslog events) with a defensive strip of a trailing `:port` from `.host` (IPv4-with-port pattern only → hostnames & IPv6 untouched).
 - **Sink hardening** (per VictoriaLogs Vector ingest docs): added `api_version: v8`, `compression: gzip`; kept `healthcheck.enabled: false` and the `_msg_field/_stream_fields/_time_field` query params.
@@ -39,7 +42,7 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 
 ## Live data discovery (VictoriaLogs / Grafana)
 
-Grafana: `http://10.26.8.20:3000` (<grafana-user>:<grafana-pass>), version 13.0.1+security-01.
+Grafana: `http://10.26.8.20:3000` (local admin account — credentials intentionally not stored in this repo), version 13.0.1+security-01.
 VictoriaLogs datasource: id `1`, uid `PD775F2863313E6C7`, type `victoriametrics-logs-datasource`, url `http://vmauth:8427/`.
 
 ### Per-host streams (discovered via `_stream_fields` query)
@@ -94,9 +97,36 @@ VictoriaLogs datasource: id `1`, uid `PD775F2863313E6C7`, type `victoriametrics-
 
 **docker** — no events in the last 90 days (the docker source did not exist before this change; jellyfin on that host is a systemd service, not a container). Field behavior verified against Vector docs + local `vector vrl` tests instead.
 
+### Cron message handling (question: "are cron/journald logs parsed, or is information dropped?")
+
+**Answer: nothing readable is dropped, and cron messages are now additionally parsed.**
+
+- The full message text is preserved verbatim in `_msg` (the sink's `_msg_field: message`) — exactly as before this change. Full-text search (`"CMD ("`, `"php8.3"`, ...) still works.
+- Compared to the old config, what journald events *lost* is only per-event junk that was useless as labels and carries no message content: `_PID`, `_CMDLINE` (the daemon's own cmdline, e.g. `/usr/sbin/cron -f`), `__SEQNUM`, `__SEQNUM_ID`, `__MONOTONIC_TIMESTAMP`, `__REALTIME_TIMESTAMP`, `_BOOT_ID`, `_MACHINE_ID`, `_CAP_EFFECTIVE`, `_GID`, `_UID`, `_SELINUX_CONTEXT`, `_RUNTIME_SCOPE`, `_SOURCE_REALTIME_TIMESTAMP`, `_SYSTEMD_CGROUP`, `_SYSTEMD_INVOCATION_ID`, `_SYSTEMD_SLICE`, `._AUDIT_*`, `SYSLOG_PID`, `SYSLOG_TIMESTAMP`. The useful values were already duplicated in `unit`/`exe`/`comm`.
+- **New:** cron messages are parsed into low-cardinality labels, so job data is queryable without full-text search:
+
+  | Label | Example values (observed live, 90 d) |
+  |-------|--------------------------------------|
+  | `cron_user` | `www-data`, `*system*`, `*system*vzdump`, `CRON` |
+  | `cron_action` | `CMD`, `RELOAD`, `INFO` |
+  | `cron_detail` | `php8.3 -f /mnt/vdb/.../cron.php`, `/etc/crontab`, `Running @reboot jobs`, `pidfile fd = 3` |
+
+- Live message shapes (Debian cron via journald; note the `CRON[pid]:` prefix only exists in rendered syslog lines, not in journald's `MESSAGE`):
+  - `(www-data) CMD (php8.3 -f /mnt/vdb/websites/nc.itty.nl/html/cron.php)`
+  - `(*system*) RELOAD (/etc/crontab)`, `(*system*vzdump) RELOAD (/etc/cron.d/vzdump)`
+  - `(CRON) INFO (Running @reboot jobs)`, `(CRON) INFO (pidfile fd = 3)`
+- Before/after for a cron job event:
+
+  **old** (labels today in VL): `message="(www-data) CMD (php8.3 ...)"` + `SYSLOG_IDENTIFIER=cron`, `_SYSTEMD_UNIT=cron.service`, `_EXE=/usr/bin/dash`, `_COMM=sh`, `_PID=507719`, `_CMDLINE=/bin/sh -c ...`, `__SEQNUM=...`, ~25 other raw fields
+  **new**: same `message` + `unit=cron.service`, `exe=/usr/bin/dash`, `comm=sh`, `SYSLOG_IDENTIFIER=cron`, `cron_user=www-data`, `cron_action=CMD`, `cron_detail=php8.3 -f /mnt/vdb/.../cron.php`
+
+- Examples: `host:"web01" AND cron_user:"www-data"` (all jobs of one user), `cron_action:"RELOAD"` (crontab changes), `cron_detail:"vzdump"`.
+- Non-cron messages that merely resemble the shape are not touched (the extraction is gated on `SYSLOG_IDENTIFIER == "cron"` and a full-string regex; no match → no labels, no error). systemd lines like `cron.service: Referenced but unset environment variable PATH.` also pass through unparsed.
+- Only *new* events get the labels; existing VL events keep their old shape.
+
 ### Queries used
 ```bash
-# list data sources
+# list data sources (substitute your own Grafana credentials)
 curl -s -u <grafana-user>:<grafana-pass> http://10.26.8.20:3000/api/datasources
 
 # run a VictoriaLogs query through the Grafana datasource proxy
@@ -119,6 +149,9 @@ curl -s -u <grafana-user>:<grafana-pass> 'http://10.26.8.20:3000/api/ds/query' \
 | Fallible functions | Must be handled at compile time: `m = parse_regex(...) ?? null`, `h = string(.x) ?? ""`; passing a possibly-failing expression as an argument is a compile error (E630 "fallible argument") |
 | Type narrowing | Compiler does **not** narrow types through runtime conditions (`part3` from a guarded index stays "string or null" → `split(part3, ...)` would be fallible; avoid by not calling fallible fns on such values) |
 | Remap error policy (default) | VRL error at runtime → event passes through **unchanged** (partial changes discarded); `drop_on_error: true` drops instead. `drop_on_abort` defaults to true |
+| Regex literals | Must be single-quoted `r'...'`. Double-quoted `r"..."` is **not** a raw string: any backslash escape (`\d`, `\s`, `\(`) is a compile error (E209). `parse_regex()` requires the regex *type*, so plain strings don't work either |
+| `??` vs comparison precedence | `a ?? b == c` parses as `a ?? (b == c)` → union type, E102 "non-boolean predicate". Parenthesize: `(a ?? b) == c` |
+| Optional regex groups in matches | Named optional groups compile fine and yield null at runtime when absent; field access on the match object after a `!= null` check compiles (unlike guarded list indexes, no type-narrowing problem) |
 
 ## Verification performed
 

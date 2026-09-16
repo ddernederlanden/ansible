@@ -90,6 +90,20 @@ transforms:
         .comm = "file_source"
       }
 
+      # cron: make the job data queryable as low-cardinality labels.
+      # Debian cron writes messages like "(www-data) CMD (php8.3 -f ...)",
+      # "(*system*) RELOAD (/etc/crontab)" or "(CRON) INFO (Running @reboot
+      # jobs)". The full text stays in .message; the labels below just make
+      # it searchable (cron_user, cron_action, cron_detail).
+      if (string(.SYSLOG_IDENTIFIER) ?? "") == "cron" {
+        cron = parse_regex(string(.message) ?? "", r'^[(](?P<user>[^)]+)[)]\s+(?P<action>[A-Za-z]+)(?:\s+[(](?P<detail>.*)[)])?\s*$') ?? null
+        if cron != null {
+          .cron_user = cron.user
+          .cron_action = cron.action
+          .cron_detail = cron.detail
+        }
+      }
+
       # journald transport -> cleaner label (kernel / stdout / syslog / ...)
       if exists(._TRANSPORT) {
         .transport = ._TRANSPORT
