@@ -2,11 +2,15 @@ plugin: community.proxmox.proxmox
 url: https://zeus.vanderhoevenlaan.nl:8006
 validate_certs: true
 want_facts: true
-want_proxmox_nodes_ansible_host: true
 #user: ‘{{ PROX_USER }}’
 #password: ‘{{ PROX_PASSWD }}’
 compose:
-  ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
+  ansible_host: >-
+    {% if proxmox_type is defined and proxmox_type == 'node' %}
+      {{ (ansible_net_interfaces.get('mgmt', {})).get('ipv4', {}).get('address', '') }}
+    {% else %}
+      {{ proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0] }}
+    {% endif %}
 keyed_groups:
   - key: proxmox_tags_parsed
     prefix: tag
