@@ -2,6 +2,7 @@ plugin: community.proxmox.proxmox
 url: https://zeus.vanderhoevenlaan.nl:8006
 validate_certs: true
 want_facts: true
+want_proxmox_nodes_ansible_host: true
 #user: ‘{{ PROX_USER }}’
 #password: ‘{{ PROX_PASSWD }}’
 compose:
