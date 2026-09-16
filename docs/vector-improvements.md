@@ -1,6 +1,6 @@
 # Vector config improvement — task list & progress log
 
-**Status: COMPLETE** — all tasks done; branch ready for testing. All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below.
+**Status: DEPLOYED & LIVE-VERIFIED** — branch deployed to the lab; stack01 + oss01 verified in VictoriaLogs (see "Live verification after deployment"). All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below. Two optional follow-ups remain open (task list items 15–16).
 
 Branch: `feat/vector-improvements` (based on `main`)
 Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml.j2`
@@ -20,17 +20,20 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - [x] 11. Parse cron messages into queryable labels (`cron_user`/`cron_action`/`cron_detail`) — grounded in live VL data, tested with `vector vrl`
 - [x] 12. Remove Grafana credentials from the docs and from branch history (local rewrite)
 - [x] 13. Fix `getent` group lookup: rc=2 on partially missing groups must not fail the play (`failed_when: rc not in [0, 2]`)
+- [x] 14. Live verification of stack01 + oss01 in VictoriaLogs after deployment; found & fixed cron case bug (`SYSLOG_IDENTIFIER` is uppercase `CRON` → use `downcase()`); corrected docker `source_type` to `docker_logs`
+- [ ] 15. Decide whether to drop Vector's own logs (`unit:"vector.service"`) in `normalize_local` — it is the dominant stream (~93% of stack01 events, self-feedback noise). Needs user decision; one-line VRL `abort()` if wanted
+- [ ] 16. Evaluate normalizing `session-*.scope` units to a stable value (each SSH session creates a new VictoriaLogs stream; pre-existing behavior, optional cleanup)
 
 ## Summary of changes
 
 ### `manage_vector/templates/vector.yaml.j2`
-- **New `docker_logs` source** (only when `vector_docker_enabled`): emits `container_name`, `image`, `stream`, `host`, `source_type=docker`; `auto_partial_merge: true`.
+- **New `docker_logs` source** (only when `vector_docker_enabled`): emits `container_name`, `image`, `stream`, `host`, `source_type=docker_logs` (confirmed live); `auto_partial_merge: true`.
 - **New `normalize_docker` transform**: `unit = container_name || "unknown"`, `exe/comm = "docker"`; strips `container_id`, `container_created_at`, `label` (high-cardinality junk).
 - **`rename_fields` → `normalize_local`** (same inputs):
   - journald: `unit/exe/comm` from `._SYSTEMD_UNIT`/`SYSLOG_IDENTIFIER`, `._EXE`, `._COMM` with `"unknown"` fallbacks.
   - file: `unit` derived from path `/var/log/<app>/<file>.log` → `<app>` (length-guarded index access; defensive `generic_file` fallback), `exe/comm = "file_source"`.
   - **Strips raw journald internals** that would become unbounded/high-cardinality VictoriaLogs labels: `__SEQNUM`, `__SEQNUM_ID`, `__MONOTONIC_TIMESTAMP`, `__REALTIME_TIMESTAMP`, `_PID`, `_BOOT_ID`, `_CMDLINE`, `_CAP_EFFECTIVE`, `_SYSTEMD_INVOCATION_ID`, `_MACHINE_ID`, `_GID`, `_UID`, `_SELINUX_CONTEXT`, `_RUNTIME_SCOPE`, `_SOURCE_REALTIME_TIMESTAMP`, `_STREAM_ID`, `_SYSTEMD_CGROUP`, `_SYSTEMD_SLICE`, `._AUDIT_LOGINUID`, `._AUDIT_SESSION`, `SYSLOG_PID`, `SYSLOG_TIMESTAMP`.
-  - **Cron parsing**: when `SYSLOG_IDENTIFIER == "cron"`, the message shape `(user) ACTION (detail)` is parsed into labels `cron_user`, `cron_action`, `cron_detail` (guarded regex, no errors on non-matching or missing fields). See "Cron message handling" below.
+  - **Cron parsing**: when `SYSLOG_IDENTIFIER` equals `"cron"` case-insensitively (journald sends uppercase `CRON`), the message shape `(user) ACTION (detail)` is parsed into labels `cron_user`, `cron_action`, `cron_detail` (guarded regex, no errors on non-matching or missing fields). See "Cron message handling" below.
   - Maps `._TRANSPORT` → `.transport` (clean label for e.g. `transport:"kernel"` queries).
 - **`format_syslog` → `normalize_syslog`** (logserver only): keeps `unit = appname || "network_device"`, `exe/comm = "network"`; replaces the dead `if !exists(.host)` branch (Vector always sets `.host` on syslog events) with a defensive strip of a trailing `:port` from `.host` (IPv4-with-port pattern only → hostnames & IPv6 untouched).
 - **Sink hardening** (per VictoriaLogs Vector ingest docs): added `api_version: v8`, `compression: gzip`; kept `healthcheck.enabled: false` and the `_msg_field/_stream_fields/_time_field` query params.
@@ -53,7 +56,7 @@ VictoriaLogs datasource: id `1`, uid `PD775F2863313E6C7`, type `victoriametrics-
 | 1 | all | `* \| SELECT _stream, count() GROUP BY _stream ORDER BY count DESC LIMIT 20` | Top streams: `host:"web01",unit:"sshd.service"`, `host:"hass",unit:"containerd.service"`, `host:"jellyfin",unit:"jellyfin"`, `host:"10.26.8.1",unit:"filterlog"`, `host:"sw-vc",unit:"systemd-networkd"`, ... |
 | 2 | web01 | `host:"web01" \| SELECT _stream, count() GROUP BY _stream LIMIT 15` | journald units (sshd.service, systemd, ...) + file-source streams; all carry `exe`/`comm` labels |
 | 3 | hass | `host:"hass"` | Home Assistant container logs: `unit:"jellyfin"`-style container names? No — hass streams are journald units on the host (`containerd.service`, `docker.service`) + syslog with `hostname:"hass"` |
-| 4 | jellyfin | `host:"jellyfin" AND source_type:"docker"` | Docker events: fields `container_name`, `image`, `stream` (stdout/stderr), `container_id`, `label` — confirms the docker source already feeds VL on that host |
+| 4 | jellyfin | `host:"jellyfin" AND source_type:"docker_logs"` | Docker events: fields `container_name`, `image`, `stream` (stdout/stderr), `container_id`, `label` — confirms the docker source already feeds VL on that host |
 | 5 | 10.26.8.1 | `host:"10.26.8.1"` | Syslog from a router/device: `unit:"filterlog"`, `exe/comm:"network"`, `source_ip` present, no `hostname` field (message had no hostname → `.host` = peer address) |
 | 6 | sw-vc | `host:"sw-vc"` | Switch syslog: `unit:"systemd-networkd"` etc., `exe/comm:"network"` |
 
@@ -119,11 +122,12 @@ VictoriaLogs datasource: id `1`, uid `PD775F2863313E6C7`, type `victoriametrics-
 - Before/after for a cron job event:
 
   **old** (labels today in VL): `message="(www-data) CMD (php8.3 ...)"` + `SYSLOG_IDENTIFIER=cron`, `_SYSTEMD_UNIT=cron.service`, `_EXE=/usr/bin/dash`, `_COMM=sh`, `_PID=507719`, `_CMDLINE=/bin/sh -c ...`, `__SEQNUM=...`, ~25 other raw fields
-  **new**: same `message` + `unit=cron.service`, `exe=/usr/bin/dash`, `comm=sh`, `SYSLOG_IDENTIFIER=cron`, `cron_user=www-data`, `cron_action=CMD`, `cron_detail=php8.3 -f /mnt/vdb/.../cron.php`
+  **new**: same `message` + `unit=cron.service`, `exe=/usr/bin/dash`, `comm=sh`, `SYSLOG_IDENTIFIER=CRON`, `cron_user=www-data`, `cron_action=CMD`, `cron_detail=php8.3 -f /mnt/vdb/.../cron.php`
 
 - Examples: `host:"web01" AND cron_user:"www-data"` (all jobs of one user), `cron_action:"RELOAD"` (crontab changes), `cron_detail:"vzdump"`.
-- Non-cron messages that merely resemble the shape are not touched (the extraction is gated on `SYSLOG_IDENTIFIER == "cron"` and a full-string regex; no match → no labels, no error). systemd lines like `cron.service: Referenced but unset environment variable PATH.` also pass through unparsed.
+- Non-cron messages that merely resemble the shape are not touched (the extraction is gated on case-insensitive `SYSLOG_IDENTIFIER == "cron"` and a full-string regex; no match → no labels, no error). systemd lines like `cron.service: Referenced but unset environment variable PATH.` also pass through unparsed. PAM lines logged by cron (`pam_unix(cron:session): session opened ...`) carry `SYSLOG_IDENTIFIER=CRON` too but don't match the job regex → correctly left unlabeled.
 - Only *new* events get the labels; existing VL events keep their old shape.
+- **Production bug found during live verification (fixed):** journald sends `SYSLOG_IDENTIFIER="CRON"` (uppercase), so the original exact-match `== "cron"` never fired in production (0 labeled cron events on oss01 after deployment). Fixed with `downcase(string(.SYSLOG_IDENTIFIER) ?? "") == "cron"` and re-tested against uppercase/mixed-case/PAM/non-cron fixtures.
 
 ### Queries used
 ```bash
@@ -162,6 +166,29 @@ curl -s -u <grafana-user>:<grafana-pass> 'http://10.26.8.20:3000/api/ds/query' \
 4. **Runtime smoke test**: real Vector 0.57.0 ran the file→normalize_local→console pipeline on live-tailed files; events emitted with all stream fields, zero errors/warnings.
 5. **Sink options validated**: `api_version: v8` + `compression: gzip` accepted by Vector 0.57 ES sink schema.
 6. **Playbook checks** (ansible-core + ansible-lint in container): `ansible-playbook --syntax-check` passes and `ansible-lint` passes with **0 failures / 0 warnings at the production profile** after cleanup: FQCN prefixes on all builtin modules, `yes`→`true`, long set_fact line folded, GPG de-armor rewritten as pipe-free `gpg --dearmor -o out in` (verified against the real Datadog key), `get_url` mode pinned, block `when`/`block` key order fixed. Note: `apt_repository` is kept (still supported; only a deprecation notice on very recent ansible-core) to avoid breaking older Ansible versions.
+
+## Live verification after deployment (stack01 + oss01, 2026-09-16)
+
+Verified through the Grafana datasource proxy (`http://10.26.8.20:3000/api/ds/query`, VictoriaLogs uid `PD775F2863313E6C7`) after the playbook ran successfully on both hosts.
+
+**Timeline (UTC):** old config until ~17:18 (all journald events carried raw fields); oss01 switched to the new config first (~18:1x), stack01 after the `getent` fix re-run (~20:2x). Since then, **both hosts stream clean**.
+
+**60-minute samples per host — results:**
+
+| Check | stack01 | oss01 |
+|-------|---------|-------|
+| Raw journald field leakage (`_PID`, `__SEQNUM`, `_BOOT_ID`, ...) | 0 / 1000 | 0 / 1000 |
+| Missing `unit`/`exe`/`comm` | 0 | 0 |
+| Active sources | journald, docker_logs (frigate) | journald, docker_logs (semaphore-db, logstack-grafana-1), file (nginx) |
+| Dominant stream | `vector.service` (~93%) | `vector.service` (~63%), nginx file (~24%) |
+
+**Findings:**
+1. **Cron case bug (fixed):** post-deploy cron events carry uppercase `SYSLOG_IDENTIFIER=CRON`; the original exact match never fired → no labels in production. Fixed with `downcase()`; re-verified end-to-end through the full `normalize_local` program (uppercase/mixed-case job lines get labels, PAM lines don't).
+2. **Docker `source_type` is `docker_logs`, not `docker`:** the label equals the source component name. Queries should use `source_type:"docker_logs"` (docs corrected). Docker streams look right: `unit=container_name`, `exe/comm=docker`.
+3. **File source works in production:** oss01 nginx access logs arrive as `unit=nginx`, `exe/comm=file_source`.
+4. **Kernel stream has `exe/comm=unknown` by design** (kernel messages have no `_EXE`/`_COMM`); `unit=kernel` from `SYSLOG_IDENTIFIER`. No action needed.
+5. **Vector's own logs dominate the streams** (`vector.service`, ~93% on stack01): Vector writes to journald, which feeds back into VL. Useful for debugging Vector itself, but it is most of the volume → open task 15 (drop it? user decision).
+6. **`session-*.scope` streams are per SSH session** (e.g. `session-733.scope`), so a new VictoriaLogs stream appears per login — pre-existing behavior inherited from `_SYSTEMD_UNIT`; optional cleanup in task 16.
 
 ## Notes / follow-ups (not done on purpose)
 
