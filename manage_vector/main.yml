@@ -74,10 +74,13 @@
              else (vector_docker_enabled | bool) }}
 
     # --- GROEPEN (alleen groepen die daadwerkelijk bestaan op deze host) ---
+    # getent print de gevonden groepen maar eindigt met rc=2 zodra EEN van de
+    # opgegeven namen ontbreekt op deze host (rc=0 = alle gevonden). Beide zijn OK.
     - name: Lees bestaande log-groepen uit /etc/group
       ansible.builtin.command: "getent group www-data mysql zabbix adm docker"
       register: existing_groups
       changed_when: false
+      failed_when: existing_groups.rc not in [0, 2]
 
     - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
       ansible.builtin.user:

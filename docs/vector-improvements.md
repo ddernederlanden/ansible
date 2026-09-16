@@ -19,6 +19,7 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - [x] 10. Commit + final summary of changes
 - [x] 11. Parse cron messages into queryable labels (`cron_user`/`cron_action`/`cron_detail`) — grounded in live VL data, tested with `vector vrl`
 - [x] 12. Remove Grafana credentials from the docs and from branch history (local rewrite)
+- [x] 13. Fix `getent` group lookup: rc=2 on partially missing groups must not fail the play (`failed_when: rc not in [0, 2]`)
 
 ## Summary of changes
 
@@ -36,7 +37,7 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 
 ### `manage_vector/main.yml`
 - **Docker detection**: `stat /var/run/docker.sock` → `set_fact vector_docker_enabled`. Play var defaults to `auto`; inventory can force `true`/`false` per host/group.
-- **Group membership fix**: the old task added `www-data/mysql/zabbix/adm` with `failed_when: false` — on any host missing one of those groups the whole task failed and *no* group was added at all. Now: `getent group www-data mysql zabbix adm docker` → only existing groups are appended (and `docker` is included when present).
+- **Group membership fix**: the old task added `www-data/mysql/zabbix/adm` with `failed_when: false` — on any host missing one of those groups the whole task failed and *no* group was added at all. Now: `getent group www-data mysql zabbix adm docker` → only existing groups are appended (and `docker` is included when present). Note: `getent` exits **rc=2 whenever any requested name is missing** (it still prints the ones found) — the task therefore uses `failed_when: rc not in [0, 2]`, otherwise every host lacking e.g. `mysql` or `docker` fails the play (seen live on stack01/web01/python01/jellyfin/filesrv).
 - **New validation task**: `vector validate --no-environment /etc/vector/vector.yaml` after the template, before restart — fails the run on config/VRL errors instead of leaving Vector in a broken state. `--no-environment` is required so validation doesn't try to bind :514 while the service is running (verified: it compiles all VRL programs and exits non-zero on errors).
 - Repo setup: GPG de-armor now pipe-free (`gpg --dearmor -o out in`), download mode pinned; otherwise unchanged. Package install, systemd enable/start, restart handler: unchanged.
 
