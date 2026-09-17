@@ -30,17 +30,66 @@ sources:
   local_journal:
     type: journald
 
-  # --- Auto-discovered application log files -------------------------------
-  # One source that dynamically picks up /var/log/<app>/<file>.log.
+  # --- Application log files (explicit include list) -----------------------
+  # Collects /var/log/<app>/<file>.log for the app directories listed below.
   # Vector emits per event: message, file, host (local hostname),
   # source_type="file", timestamp.
-  auto_discover_files:
+  #
+  # Why an explicit list instead of /var/log/*/*.log?
+  # The file source re-globs its include pattern every scan cycle. The glob
+  # crate reports EACCES as an ERROR for every directory it cannot list, and
+  # exclude patterns only filter files that were found successfully - they
+  # cannot stop the traversal of unreadable directories (verified in Vector
+  # v0.58 source: lib/file-source/src/paths_provider.rs). /var/log contains
+  # deliberately restricted directories (chrony, private, ceph, forticlient,
+  # ...), so a broad pattern emits one ERROR per directory per scan cycle
+  # forever (~25k events/day per failing path; see docs/vector-improvements.md).
+  # An explicit list only globs directories that are known to be readable;
+  # a pattern for a directory that does not exist on a host is a silent no-op
+  # (glob crate: metadata() fails -> skip, no error). The list below is the
+  # union of the app directories actually collected per host over the last
+  # 30 days (verified 2026-09-17 in VictoriaLogs), plus MariaDB and ProFTPD
+  # which were tracked silently under the old broad pattern and would have
+  # been lost by the narrowing. When a new app starts writing
+  # /var/log/<app>/<file>.log, add its directory here.
+  #
+  # Note: top-level system logs (/var/log/syslog, auth.log, kern.log, ...)
+  # are intentionally NOT listed. On Debian every daemon's syslog traffic
+  # reaches systemd-journald (verified per host in VictoriaLogs: sshd/cron
+  # SYSLOG_IDENTIFIER events all have source_type="journald"), so the
+  # journald source already carries that content; collecting the rsyslog
+  # mirror files too would double-count every system message. The old
+  # /var/log/*/*.log pattern never matched top-level files anyway (it
+  # requires a subdirectory).
+  app_log_files:
     type: file
     include:
-      - /var/log/*/*.log
+      - /var/log/apt/*.log
+      - /var/log/mysql/*.log
+      - /var/log/proftpd/*.log
+      - /var/log/vzdump/*.log
+      - /var/log/zabbix-agent/*.log
+      - /var/log/zabbix/*.log
+      - /var/log/nginx/*.log
+      - /var/log/redis/*.log
+      - /var/log/unattended-upgrades/*.log
+      - /var/log/jellyfin/*.log
+      # Samba (filesrv): smbd log dir. Safe to include: 30d of pre-fix data shows no
+      # glob errors for this path on filesrv (dir absent or readable), and nothing
+      # from it was ever collected before. smbd is nearly idle (last session Aug 24);
+      # if `ls /var/log/samba` shows per-client files without a .log extension
+      # (e.g. log.<client>), widen the pattern accordingly.
+      - /var/log/samba/*.log
     exclude:
-      - /var/log/journal/**/*
-      - /var/log/installer/**/*
+      # apt keeps history.log and term.log with the same fingerprint
+      # (hardlink); Vector tracks one path and logs an INFO per scan cycle
+      # about the other. Exclude the duplicate so only history.log is
+      # collected.
+      - /var/log/apt/term.log
+      # ProFTPD's control log is root-only; it is discovered by the glob but
+      # unreadable, which would flood ERRORs from the fingerprint read.
+      # File-level excludes work (they are applied before tracking starts).
+      - /var/log/proftpd/controls.log
     data_dir: /var/lib/vector
 
 {% if vector_docker_enabled | default(false) %}
@@ -66,7 +115,7 @@ transforms:
     type: remap
     inputs:
       - local_journal
-      - auto_discover_files
+      - app_log_files
     source: |
       # journald: unit/exe/comm from the systemd fields (safe fallbacks)
       .unit = ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
@@ -178,6 +227,61 @@ transforms:
         m = parse_regex(h, r'^(?P<ip>\d{1,3}(?:\.\d{1,3}){3}):(?P<port>\d{1,5})$') ?? null
         if m != null { .host = m.ip }
       }
+
+  # --- pfSense-style filterlog CSV -> structured fields ----------------------
+  # The FreeBSD/pf firewall (10.26.8.1) sends its filter log over syslog with
+  # the payload as a CSV line in the message body (pfSense "raw filter log"
+  # format). Header fields are already normalized above; this transform only
+  # decomposes the CSV into queryable fields and never touches .message.
+  # Layout: rule,subrule,anchor,tracker,iface,reason,action,direction,ipver,
+  # then ip-specific fields (v4: tos,ecn,ttl,id,offset,flags,proto_id,proto_text;
+  # v6: class,flow,hoplimit,proto_text,proto_id), then length,src,dst, then
+  # proto-specific fields (tcp/udp: sport,dport,...). Every access is guarded,
+  # so malformed lines simply pass through unparsed.
+  parse_filterlog:
+    type: remap
+    inputs:
+      - normalize_syslog
+    source: |
+      if (string(.appname) ?? "") == "filterlog" {
+        parts = split(string(.message) ?? "", ",")
+        ipver = parts[8]
+        if length(parts) >= 20 && ipver == "4" {
+          .fl_rule = parts[0]
+          .fl_subrule = parts[1]
+          .fl_tracker = parts[3]
+          .fl_iface = parts[4]
+          .fl_reason = parts[5]
+          .fl_action = parts[6]
+          .fl_direction = parts[7]
+          .fl_ipver = "4"
+          proto, err = downcase(parts[16])
+          if err == null { .fl_proto = proto } else { .fl_proto = "" }
+          .fl_src = parts[18]
+          .fl_dst = parts[19]
+          if (.fl_proto == "tcp" || .fl_proto == "udp") && length(parts) >= 22 {
+            .fl_sport = parts[20]
+            .fl_dport = parts[21]
+          }
+        } else if length(parts) >= 17 && ipver == "6" {
+          .fl_rule = parts[0]
+          .fl_subrule = parts[1]
+          .fl_tracker = parts[3]
+          .fl_iface = parts[4]
+          .fl_reason = parts[5]
+          .fl_action = parts[6]
+          .fl_direction = parts[7]
+          .fl_ipver = "6"
+          proto, err = downcase(parts[12])
+          if err == null { .fl_proto = proto } else { .fl_proto = "" }
+          .fl_src = parts[15]
+          .fl_dst = parts[16]
+          if (.fl_proto == "tcp" || .fl_proto == "udp") && length(parts) >= 19 {
+            .fl_sport = parts[17]
+            .fl_dport = parts[18]
+          }
+        }
+      }
 {% endif %}
 
 sinks:
@@ -190,7 +294,7 @@ sinks:
       - normalize_docker
 {% endif %}
 {% if is_logserver | default(false) %}
-      - normalize_syslog
+      - parse_filterlog
 {% endif %}
     endpoint: http://oss01.itty.nl:8427/insert/elasticsearch/
     api_version: v8

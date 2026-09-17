@@ -1,5 +1,5 @@
 ---
-- name: Installeer Vector met Auto-Discovery
+- name: Installeer Vector (logverzending naar VictoriaLogs)
   hosts: all
   become: true
   vars:
@@ -12,6 +12,17 @@
     #   auto (default): enabled when /var/run/docker.sock exists on the host
     #   true/false     : force on/off (override from inventory if needed)
     vector_docker_enabled: auto
+
+    # ExPLICIETE lijst van log-groepen waar Vector lid van moet zijn om de
+    # bijbehorende logbestanden te kunnen lezen. Alleen groepen die daadwerkelijk
+    # bestaan op de host worden toegevoegd (zie taak hieronder), zodat dezelfde
+    # lijst op elke Debian-host veilig is.
+    vector_log_groups:
+      - www-data   # /var/log/nginx, /var/log/apache2
+      - mysql      # /var/log/mysql (MariaDB)
+      - zabbix     # /var/log/zabbix, /var/log/zabbix-agent
+      - adm        # dpkg.log, alternatives.log; groep van /var/log/mysql op Debian
+      - docker     # /var/log/docker (indien aanwezig)
 
   tasks:
     # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
@@ -73,21 +84,23 @@
              if vector_docker_enabled | default('auto') == 'auto'
              else (vector_docker_enabled | bool) }}
 
-    # --- GROEPEN (alleen groepen die daadwerkelijk bestaan op deze host) ---
-    # getent print de gevonden groepen maar eindigt met rc=2 zodra EEN van de
-    # opgegeven namen ontbreekt op deze host (rc=0 = alle gevonden). Beide zijn OK.
-    - name: Lees bestaande log-groepen uit /etc/group
-      ansible.builtin.command: "getent group www-data mysql zabbix adm docker"
-      register: existing_groups
+    # --- GROEPEN (expliciete lijst; alleen groepen die bestaan op deze host) ---
+    # Per groep afvragen of ze bestaat (getent rc=0 = ja, rc=2 = nee), en daarna
+    # alleen de bestaande groepen toevoegen. Zo blijft de lijst expliciet in de
+    # code terwijl ontbrekende groepen geen fout geven.
+    - name: Controleer welke log-groepen bestaan op deze host
+      ansible.builtin.command: "getent group {{ item }}"
+      loop: "{{ vector_log_groups }}"
+      register: group_checks
       changed_when: false
-      failed_when: existing_groups.rc not in [0, 2]
+      failed_when: false
 
-    - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
+    - name: Geef Vector leesrechten op de bestaande log-groepen
       ansible.builtin.user:
         name: vector
-        groups: "{{ existing_groups.stdout_lines | map('split', ':') | map('first') | list }}"
+        groups: "{{ group_checks.results | selectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
         append: true
-      when: existing_groups.stdout_lines | length > 0
+      when: (group_checks.results | selectattr('rc', 'equalto', 0) | list) | length > 0
       notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)
