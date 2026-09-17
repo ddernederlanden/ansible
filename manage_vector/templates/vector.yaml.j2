@@ -74,6 +74,12 @@ sources:
       - /var/log/redis/*.log
       - /var/log/unattended-upgrades/*.log
       - /var/log/jellyfin/*.log
+      # Samba (filesrv): smbd log dir. Safe to include: 30d of pre-fix data shows no
+      # glob errors for this path on filesrv (dir absent or readable), and nothing
+      # from it was ever collected before. smbd is nearly idle (last session Aug 24);
+      # if `ls /var/log/samba` shows per-client files without a .log extension
+      # (e.g. log.<client>), widen the pattern accordingly.
+      - /var/log/samba/*.log
     exclude:
       # apt keeps history.log and term.log with the same fingerprint
       # (hardlink); Vector tracks one path and logs an INFO per scan cycle
