@@ -1,5 +1,5 @@
 ---
-- name: Installeer Vector met Auto-Discovery
+- name: Installeer Vector (logverzending naar VictoriaLogs)
   hosts: all
   become: true
   vars:
@@ -82,7 +82,7 @@
       changed_when: false
       failed_when: existing_groups.rc not in [0, 2]
 
-    - name: Geef Vector leesrechten op alle bekende log-groepen voor discovery
+    - name: Geef Vector leesrechten op alle bekende log-groepen
       ansible.builtin.user:
         name: vector
         groups: "{{ existing_groups.stdout_lines | map('split', ':') | map('first') | list }}"

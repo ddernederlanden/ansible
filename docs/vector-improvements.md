@@ -1,8 +1,10 @@
 # Vector config improvement — task list & progress log
 
-**Status: DEPLOYED & LIVE-VERIFIED** — branch deployed to the lab; stack01 + oss01 verified in VictoriaLogs (see "Live verification after deployment"). All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below. Two optional follow-ups remain open (task list items 15–16).
+**Status: DEPLOYED & LIVE-VERIFIED** — branch deployed to the lab; stack01 + oss01 verified in VictoriaLogs (see "Live verification after deployment"). All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below.
 
-Branch: `feat/vector-improvements` (based on `main`)
+**2026-09-17 update (branch `fix-logging`):** root-caused and fixed the `vector.service` log flood that dominated the VictoriaLogs streams (see "The vector.service flood — root cause & fix"), and added structured parsing of the pfSense-style `filterlog` CSV stream from the firewall (see "Network device logs — filterlog parsing & device findings"). Optional follow-ups remain open (task list items 15–16, 20).
+
+Branch: `feat/vector-improvements` (based on `main`); fixes continue on `fix-logging`
 Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml.j2`
 
 ## Task list
@@ -21,8 +23,12 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - [x] 12. Remove Grafana credentials from the docs and from branch history (local rewrite)
 - [x] 13. Fix `getent` group lookup: rc=2 on partially missing groups must not fail the play (`failed_when: rc not in [0, 2]`)
 - [x] 14. Live verification of stack01 + oss01 in VictoriaLogs after deployment; found & fixed cron case bug (`SYSLOG_IDENTIFIER` is uppercase `CRON` → use `downcase()`); corrected docker `source_type` to `docker_logs`
-- [ ] 15. Decide whether to drop Vector's own logs (`unit:"vector.service"`) in `normalize_local` — it is the dominant stream (~93% of stack01 events, self-feedback noise). Needs user decision; one-line VRL `abort()` if wanted
+- [ ] 15. Decide whether to drop Vector's own logs (`unit:"vector.service"`) in `normalize_local`. **Superseded by the flood fix:** after the explicit-include fix, `vector.service` drops from ~50–76k events/day to a ~56–97 event/day baseline (startups, one-off notices) — no longer dominant. Dropping it entirely is now optional/cosmetic; one-line VRL `abort()` if wanted
 - [ ] 16. Evaluate normalizing `session-*.scope` units to a stable value (each SSH session creates a new VictoriaLogs stream; pre-existing behavior, optional cleanup)
+- [x] 17. Root-cause the `vector.service` flood: per-host error inventory from VictoriaLogs + Vector/glob source-code analysis → two recurring ERROR classes (glob EACCES, file-read EACCES) + one INFO class (apt hardlink fingerprint collision). See "The vector.service flood — root cause & fix"
+- [x] 18. Fix the flood in the template: replace `include: /var/log/*/*.log` with an explicit per-app include list derived from 30 days of actually-collected files, plus `exclude: /var/log/apt/term.log`. All 4 variants render + validate
+- [x] 19. Investigate network device logs (sw-vc, 10.26.8.1): verify syslog parsing correctness, catalog device-side oddities, and fix the one real parsing gap — unstructured `filterlog` CSV → new `parse_filterlog` transform with `fl_*` fields
+- [ ] 20. Device-side follow-ups (not Vector's job; see "Network device logs" section): confirm whether `re1`'s 30 s rsh polling of sw-vc is intentional (rsh is deprecated/insecure), investigate `ge-1/0/2` link flapping on sw-vc, fix the ACME script that double-encodes its NOTICE severity into the message body
 
 ## Summary of changes
 
@@ -43,6 +49,15 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - **Group membership fix**: the old task added `www-data/mysql/zabbix/adm` with `failed_when: false` — on any host missing one of those groups the whole task failed and *no* group was added at all. Now: `getent group www-data mysql zabbix adm docker` → only existing groups are appended (and `docker` is included when present). Note: `getent` exits **rc=2 whenever any requested name is missing** (it still prints the ones found) — the task therefore uses `failed_when: rc not in [0, 2]`, otherwise every host lacking e.g. `mysql` or `docker` fails the play (seen live on stack01/web01/python01/jellyfin/filesrv).
 - **New validation task**: `vector validate --no-environment /etc/vector/vector.yaml` after the template, before restart — fails the run on config/VRL errors instead of leaving Vector in a broken state. `--no-environment` is required so validation doesn't try to bind :514 while the service is running (verified: it compiles all VRL programs and exits non-zero on errors).
 - Repo setup: GPG de-armor now pipe-free (`gpg --dearmor -o out in`), download mode pinned; otherwise unchanged. Package install, systemd enable/start, restart handler: unchanged.
+
+### `fix-logging` changes (2026-09-17)
+
+**`manage_vector/templates/vector.yaml.j2`:**
+- **File source redesign** (`auto_discover_files` → `app_log_files`): `include: /var/log/*/*.log` replaced by an explicit per-app include list (data-derived from 30 days of collected files per host), because the broad pattern emits a glob EACCES ERROR for every restricted `/var/log/<dir>` on every scan cycle and exclude patterns cannot stop that (verified in Vector/glob source). `exclude: /var/log/apt/term.log` stops the apt hardlink fingerprint INFO flood. Details: "The vector.service flood — root cause & fix" below.
+- **New `parse_filterlog` transform** (log server only, between `normalize_syslog` and the sink): decomposes the pfSense-style filterlog CSV message into `fl_*` fields; guarded so anything non-filterlog or malformed passes through untouched. Details: "Network device logs — filterlog parsing & device findings" below.
+- Sink input rewired: `normalize_syslog` → `parse_filterlog` (log server variants only).
+
+**`manage_vector/main.yml`:** play/task names updated to stop claiming "Auto-Discovery" (the file source now uses an explicit include list); logic unchanged.
 
 ## Live data discovery (VictoriaLogs / Grafana)
 
@@ -189,6 +204,143 @@ Verified through the Grafana datasource proxy (`http://10.26.8.20:3000/api/ds/qu
 4. **Kernel stream has `exe/comm=unknown` by design** (kernel messages have no `_EXE`/`_COMM`); `unit=kernel` from `SYSLOG_IDENTIFIER`. No action needed.
 5. **Vector's own logs dominate the streams** (`vector.service`, ~93% on stack01): Vector writes to journald, which feeds back into VL. Useful for debugging Vector itself, but it is most of the volume → open task 15 (drop it? user decision).
 6. **`session-*.scope` streams are per SSH session** (e.g. `session-733.scope`), so a new VictoriaLogs stream appears per login — pre-existing behavior inherited from `_SYSTEMD_UNIT`; optional cleanup in task 16.
+
+## The vector.service flood — root cause & fix (2026-09-17)
+
+**Symptom:** `unit:"vector.service"` dominated the VictoriaLogs streams — ~50–76k events/day per host, up to ~93% of all events on a host. Vector writes its own logs to journald, which feeds back into VL (self-feedback), so every pathological log line it generates is amplified into the very system meant to observe it.
+
+**Live measurement (2026-09-17, 24 h window per host):**
+
+| Host | total vector.service | "Failed to glob path" ERRORs | apt fingerprint INFOs | "Failed reading file for fingerprinting" ERRORs | benign baseline (other) |
+|------|---------------------:|-----------------------------:|----------------------:|--------------------------------------------------:|------------------------:|
+| zeus   | 75,694 | 25,199 | 25,199 | 25,199 | 97 |
+| web01  | 75,632 | 25,192 | 25,192 | 25,192 | 56 |
+| filesrv| 50,603 | 25,276 | 25,274 | 0        | 53 |
+| stack01| 50,599 | 25,264 | 25,264 | 0        | 71 |
+| oss01  | 50,527 | 25,216 | 25,217 | 0        | 94 |
+| jellyfin| 50,505 | 25,224 | 25,225 | 0       | 56 |
+
+(python01 was low because its Vector had just been redeployed the same day.)
+
+Three distinct recurring message classes make up ~99.8% of the volume; each fires once per file-source scan cycle (~every 3.4 s ≈ 25.2k events/day per path):
+
+1. **`ERROR ... Failed to glob path ... Permission denied (os error 13)`** — the include pattern `/var/log/*/*.log` makes Vector's file source re-glob `/var/log/<dir>/*.log` for *every* subdirectory of `/var/log`. Directories that are deliberately restricted produce EACCES on `read_dir`:
+   - zeus: `/var/log/ceph` (kept 700 by ceph)
+   - web01, filesrv, stack01, oss01: `/var/log/chrony`
+   - jellyfin: `/var/log/private` (private journals; ownership not verifiable without host access — the journald source already reads all journals via its socket, so nothing is lost)
+   - python01: `/var/log/forticlient` (vendor agent, root-only)
+2. **`ERROR ... Failed reading file for fingerprinting ... Permission denied (os error 13) error_code="reading_fingerprint"`** — the directory *is* listable, but one specific file inside is unreadable:
+   - zeus: `/var/log/lxc/lxc-monitord.log`
+   - web01: `/var/log/proftpd/controls.log` (the only `.log` in that dir — no proftpd data was ever collected, so nothing is lost)
+3. **`INFO ... More than one file has the same fingerprint`** — apt keeps `/var/log/apt/history.log` and `/var/log/apt/term.log` as a hardlink pair (same inode). Vector tracks one path and logs an INFO per scan cycle about the other. Confirmed on every host (~25.2k/day each).
+
+The benign baseline (56–97 events/day) is startup/shutdown messages, docker-source notices, a few transient ES-sink retry WARNs, and file-addition notices — all normal.
+
+### Key finding: `exclude` patterns cannot stop the glob errors
+
+The first fix attempt was to keep `/var/log/*/*.log` and add `exclude` entries for every failing path. **That does not work**, verified in the Vector v0.58 source (`lib/file-source/src/paths_provider.rs`) and the `glob` crate v0.3.3 it uses:
+
+- The glob iterator walks directories to expand `/var/log/*/*.log`. When `read_dir()` on a subdirectory fails with EACCES, the iterator yields an **error item for that directory** — before any candidate file path exists (`fill_todo`: `Err(e) => todo.push(Err(GlobError { path, error: e }))`).
+- Vector's `paths_provider` maps every such error to the `PathGlobbingError` ERROR event **upstream of the exclude filter**. Exclude patterns are only evaluated against successfully discovered candidate files.
+- Consequence: excluding `/var/log/chrony/**/*` filters nothing, because no candidate from that directory is ever produced — the EACCES ERROR fires every scan cycle regardless.
+
+(Excludes *do* work at file level for discoverable paths — which is why they are still the right tool for the apt hardlink pair below.)
+
+### The fix: explicit include list (config-side, no permission changes)
+
+Since only two mechanisms can stop a directory-level EACCES — making the directory readable, or never globbing it — and the restricted directories are kept that way by their owning packages by design (loosening ceph/forticlient/private dirs would be bad security practice for marginal logging value), the fix narrows the include pattern instead:
+
+- `auto_discover_files` → renamed **`app_log_files`**; `include: /var/log/*/*.log` replaced by an explicit list of the app directories actually in use:
+  ```yaml
+  include:
+    - /var/log/apt/*.log
+    - /var/log/vzdump/*.log
+    - /var/log/zabbix-agent/*.log
+    - /var/log/zabbix/*.log
+    - /var/log/nginx/*.log
+    - /var/log/redis/*.log
+    - /var/log/unattended-upgrades/*.log
+    - /var/log/jellyfin/*.log
+  ```
+- The list is **data-derived, not guessed**: `stats by (file) count()` over 30 days per host in VictoriaLogs shows exactly which files the file source has ever collected — all are direct children of `/var/log/<app>/`, and the union across hosts is the list above. No currently-collected log is lost.
+- **A pattern for a directory that does not exist on a host is a silent no-op** (glob crate: `metadata()` fails → entry skipped, no error), so one shared list safely covers all 7 hosts.
+- Restricted directories are simply never globbed → no EACCES ERRORs. If you later want e.g. ceph or chrony logs, grant Vector read access to that path on the host *and* add its directory to the include list.
+- `exclude: /var/log/apt/term.log` keeps one member of the hardlink pair (the canonical `history.log`) → stops the ~25k/day fingerprint INFO flood. On hosts where Vector was previously tracking `term.log`, the next scan sees the same fingerprint under a new path and logs a **one-time** "Watched file has been renamed" INFO, then continues from its checkpoint — no data loss or duplication.
+- The old `/var/log/journal/**/*` and `/var/log/installer/**/*` excludes are dead weight now (those dirs are never globbed) and were removed.
+
+### Verification performed (2026-09-17)
+
+1. All 4 rendered variants (logserver/client × docker/no-docker) parse as YAML and pass `vector validate --no-environment` (Vector 0.58.0 locally; deployed hosts run 0.57.0 — both accept the config).
+2. Glob semantics verified against source, not just docs: Vector v0.58.0 tarball (`lib/file-source/src/paths_provider.rs`, `src/internal_events/file.rs`) + glob crate v0.3.3 (`fill_todo` in `src/lib.rs`).
+3. Per-host inventory of collected files pulled from VictoriaLogs (30 d, `stats by (file) count()` per host) — the include list is that union.
+4. Local runtime reproduction of EACCES-as-non-root was attempted and is **inconclusive** in this container (no root/sudo; user-namespace uid mapping blocked because `newuidmap`/`newgidmap` are not installed). The source-code analysis above substitutes for it; the live error signatures match the code paths exactly.
+
+**Expected after deployment:** `vector.service` volume drops from ~50–76k events/day to the benign ~56–97 event/day baseline per host; glob/fingerprint/file-read errors stop entirely; all previously collected application logs keep flowing unchanged (checkpoints continue). Verify post-deploy with:
+`_time:24h host:"<host>" AND unit:"vector.service" | stats count()` and the same three message-pattern counts as in the table above (all should be 0 except the baseline).
+
+## Network device logs — filterlog parsing & device findings (2026-09-17)
+
+Investigation of the two network devices that forward syslog to the log server (`oss01:514`): **sw-vc** (FreeBSD optical transport switch, source IP `10.26.3.6`, ~3.7k events/day) and **10.26.8.1** (FreeBSD pfSense-style firewall, public IP `31.187.237.80`, ~56k events/day).
+
+### Parsing correctness
+
+- Both devices: **no malformed lines** (zero events with an empty `appname`), timestamps correct (UTC). The syslog source + `normalize_syslog` handle everything they receive; `_msg` always keeps the full message text.
+- sw-vc's dominant stream is `rshd` (2,880/24 h) — see device findings below. Its remaining streams (`cron`, `fpc1`, `kernel`, `rpd`, ...) are plain-text messages that need no further parsing.
+- 10.26.8.1's dominant stream is **`filterlog`** (50,772/24 h ≈ 90% of all its events): pf block logs sent as a **CSV line in the message body** (pfSense "raw filter log" format). As received, each event was just `unit:"filterlog"` + an opaque CSV string — the one real parsing gap found.
+
+### filterlog CSV layout (empirically verified against live events)
+
+Common prefix (10 fields), then protocol-specific fields:
+
+| idx | v4/v6 | meaning |
+|----:|-------|---------|
+| 0 | rule | rule number |
+| 1 | subrule | subrule number |
+| 2 | anchor | anchor (empty in samples) |
+| 3 | tracker | tracker id |
+| 4 | iface | interface (e.g. `lagg0.300`, `gif0`) |
+| 5 | reason | match/nat/... |
+| 6 | action | block/pass |
+| 7 | direction | in/out |
+| 8 | ipver | `4` or `6` |
+| 9..15 | v4: tos, ecn, ttl, id, offset, flags / v6: class, flow, hoplimit, proto_text, proto_id | protocol metadata (proto text at **16** for v4, **12** for v6) |
+| 16/12 | proto | `tcp`/`udp`/`icmp`/`gre`/... (case varies by device firmware: observed `tcp` and `TCP`) |
+| then | length | packet length |
+| +2/+3 | src, dst | source/destination address (**18/19** for v4, **15/16** for v6) |
+| then | proto-specific | tcp/udp: sport, dport, ... (**20/21** for v4, **17/18** for v6); icmp: type, id; gre: datalength |
+
+Sample (IPv4 TCP block): `1,6,,1000000103,lagg0.300,match,block,in,4,0x20,,240,1622,0,none,6,tcp,40,104.232.79.58,31.187.237.80,60000,6119,0,S,2712206561,,1024,,`
+
+### The fix: `parse_filterlog` transform (log server only)
+
+A new `remap` stage between `normalize_syslog` and the `to_vlogs` sink decomposes the CSV into queryable fields, **only when `appname == "filterlog"`**, and never touches `.message`:
+
+| field | example |
+|-------|---------|
+| `fl_rule`, `fl_subrule`, `fl_tracker` | `1`, `6`, `1000000103` |
+| `fl_iface`, `fl_reason`, `fl_action`, `fl_direction`, `fl_ipver` | `lagg0.300`, `match`, `block`, `in`, `4` |
+| `fl_proto` | normalized to lowercase (`tcp`, `udp`, `icmp`, `gre`) |
+| `fl_src`, `fl_dst` | `104.232.79.58`, `31.187.237.80` |
+| `fl_sport`, `fl_dport` | only for tcp/udp (absent for icmp/gre) |
+
+All accesses are length- and type-guarded, so malformed or non-filterlog lines pass through unchanged (VRL gotchas hit along the way: array index access is typed "string or undefined", so fallible calls like `downcase(parts[N])` need the two-value form `proto, err = downcase(parts[N]); if err == null { ... }`; and `?? ""` after an index access is a compile error E651).
+
+**Verification:** 6 hand-crafted edge-case events through `vector vrl -o` (IPv4/IPv6 TCP incl. uppercase proto, ICMPv4, GRE, malformed line, non-filterlog appname) — all correct; then **end-to-end on 50 real filterlog events pulled from VictoriaLogs: 50/50 parsed, 0 unparsed** (protos tcp=45/udp=4/icmp=1; ifaces lagg0.300=48/gif0=1/lagg0.11=1; all `block`). New events in VL are queryable e.g. as `host:"10.26.8.1" AND fl_action:"block" AND fl_iface:"lagg0.300" | stats by (fl_src) count()`.
+
+### Device-side findings (not Vector issues; for the record)
+
+**sw-vc:**
+- **`rshd` polling from `re1` every 30 s** (`root@re1 as root: cmd='ls -i /var/etc/filters/filter-define.conf'`, 2,880 events/day). rsh is deprecated and insecure (cleartext auth); confirm this management poll is intentional and consider migrating to SSH/SNMP.
+- **`ge-1/0/2` link flapping:** 27 LINK_DOWN events in 7 days, the only affected port — check cable/transceiver.
+- `cron` MAIL status `0x0001` failures every 5 min: no MTA configured on the device; harmless but noisy (could silence the mail command).
+- `fpc1` i2c access retries and kernel `ALARM ASSERT/CLEAR`: hardware warnings from the line card — worth a glance at the chassis if they persist.
+
+**10.26.8.1:**
+- **ACME double-encoding (device script bug, still present):** events carry `severity=notice` *and* the message body starts with a literal `NOTICE ` prefix — the ACME renewal script logs through syslog with the severity word baked into the text. Fix belongs in the device's script; Vector intentionally does not strip it (would modify data).
+- `php-fpm emerg` from webConfigurator admin auth: pfSense logs all webUI authentication as `emerg` by design — not an attack indicator.
+- `openvpn err: tls-crypt unwrap error: packet too short` from external IPs: scanner noise on UDP 1194, normal for a public endpoint.
+- `filterdns` ("Adding Action: pf table: ... host: ...", ~111/day): config-reload noise at warning severity; left unparsed (low value).
+- Block traffic itself: all sampled events are `block`; top source is internal `10.26.11.20` (~1.2k/24 h on `lagg0.11`), the rest external scanners hitting the public IP — expected for a firewall log.
 
 ## Notes / follow-ups (not done on purpose)
 
