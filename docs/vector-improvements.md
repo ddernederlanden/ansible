@@ -2,7 +2,7 @@
 
 **Status: DEPLOYED & LIVE-VERIFIED** — branch deployed to the lab; stack01 + oss01 verified in VictoriaLogs (see "Live verification after deployment"). All 4 host variants render, pass `vector validate --no-environment`, topology-checked, runtime smoke-tested with Vector 0.57.0; playbook passes `ansible-playbook --syntax-check` and ansible-lint (production profile, 0 findings). Cron messages are additionally parsed into low-cardinality labels (`cron_user`, `cron_action`, `cron_detail`) — see "Cron message handling" below.
 
-**2026-09-17 update (branch `fix-logging`):** root-caused and fixed the `vector.service` log flood that dominated the VictoriaLogs streams (see "The vector.service flood — root cause & fix"), and added structured parsing of the pfSense-style `filterlog` CSV stream from the firewall (see "Network device logs — filterlog parsing & device findings"). Optional follow-ups remain open (task list items 15–16, 20).
+**2026-09-17 update (branch `fix-logging`):** root-caused and fixed the `vector.service` log flood that dominated the VictoriaLogs streams (see "The vector.service flood — root cause & fix"), added structured parsing of the pfSense-style `filterlog` CSV stream from the firewall (see "Network device logs — filterlog parsing & device findings"), and audited the explicit include list for coverage gaps + restored an explicit group-membership list in the playbook (see [vector-logging-coverage-research.md](vector-logging-coverage-research.md)). Optional follow-ups remain open (task list items 15–16, 20).
 
 Branch: `feat/vector-improvements` (based on `main`); fixes continue on `fix-logging`
 Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml.j2`
@@ -29,6 +29,10 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 - [x] 18. Fix the flood in the template: replace `include: /var/log/*/*.log` with an explicit per-app include list derived from 30 days of actually-collected files, plus `exclude: /var/log/apt/term.log`. All 4 variants render + validate
 - [x] 19. Investigate network device logs (sw-vc, 10.26.8.1): verify syslog parsing correctness, catalog device-side oddities, and fix the one real parsing gap — unstructured `filterlog` CSV → new `parse_filterlog` transform with `fl_*` fields
 - [ ] 20. Device-side follow-ups (not Vector's job; see "Network device logs" section): confirm whether `re1`'s 30 s rsh polling of sw-vc is intentional (rsh is deprecated/insecure), investigate `ge-1/0/2` link flapping on sw-vc, fix the ACME script that double-encodes its NOTICE severity into the message body
+- [x] 21. Coverage audit of the explicit include list: top-level system logs are already in VL via journald (no gap, no regression — old pattern never matched them); MariaDB `/var/log/mysql` and ProFTPD `/var/log/proftpd` were tracked silently under the old pattern → added to the include list (`controls.log` excluded). See [vector-logging-coverage-research.md](vector-logging-coverage-research.md)
+- [x] 22. Restore explicit group membership in the playbook: `vector_log_groups` variable + per-group `getent` check, only existing groups appended (syntax-check + lint + logic test passed)
+- [x] 23. Local end-to-end test on a live host (this machine): old pattern reproduces all three error classes (23× each in 75 s as uid 1001); new config produces zero errors; events verified in VictoriaLogs and through the Grafana API
+- [x] 24. Re-validate everything after the include-list update: 4 rendered variants valid, ansible-lint production 0 findings, `parse_filterlog` 50/50 on real captured events
 
 ## Summary of changes
 
@@ -53,11 +57,11 @@ Target playbook: `manage_vector/main.yml` + `manage_vector/templates/vector.yaml
 ### `fix-logging` changes (2026-09-17)
 
 **`manage_vector/templates/vector.yaml.j2`:**
-- **File source redesign** (`auto_discover_files` → `app_log_files`): `include: /var/log/*/*.log` replaced by an explicit per-app include list (data-derived from 30 days of collected files per host), because the broad pattern emits a glob EACCES ERROR for every restricted `/var/log/<dir>` on every scan cycle and exclude patterns cannot stop that (verified in Vector/glob source). `exclude: /var/log/apt/term.log` stops the apt hardlink fingerprint INFO flood. Details: "The vector.service flood — root cause & fix" below.
+- **File source redesign** (`auto_discover_files` → `app_log_files`): `include: /var/log/*/*.log` replaced by an explicit per-app include list (data-derived from 30 days of collected files per host, plus MariaDB/ProFTPD which were tracked silently under the old pattern), because the broad pattern emits a glob EACCES ERROR for every restricted `/var/log/<dir>` on every scan cycle and exclude patterns cannot stop that (verified in Vector/glob source). `exclude: /var/log/apt/term.log` stops the apt hardlink fingerprint INFO flood; `exclude: /var/log/proftpd/controls.log` stops the unreadable-control-log file-read flood. Details: "The vector.service flood — root cause & fix" below and [vector-logging-coverage-research.md](vector-logging-coverage-research.md).
 - **New `parse_filterlog` transform** (log server only, between `normalize_syslog` and the sink): decomposes the pfSense-style filterlog CSV message into `fl_*` fields; guarded so anything non-filterlog or malformed passes through untouched. Details: "Network device logs — filterlog parsing & device findings" below.
 - Sink input rewired: `normalize_syslog` → `parse_filterlog` (log server variants only).
 
-**`manage_vector/main.yml`:** play/task names updated to stop claiming "Auto-Discovery" (the file source now uses an explicit include list); logic unchanged.
+**`manage_vector/main.yml`:** play/task names updated to stop claiming "Auto-Discovery" (the file source now uses an explicit include list). Group membership is now driven by an explicit `vector_log_groups` variable (`www-data`, `mysql`, `zabbix`, `adm`, `docker`) with a per-group `getent` existence check — only groups that exist on the host are appended, so the list stays explicit in code while remaining safe across hosts.
 
 ## Live data discovery (VictoriaLogs / Grafana)
 
@@ -254,6 +258,8 @@ Since only two mechanisms can stop a directory-level EACCES — making the direc
   ```yaml
   include:
     - /var/log/apt/*.log
+    - /var/log/mysql/*.log
+    - /var/log/proftpd/*.log
     - /var/log/vzdump/*.log
     - /var/log/zabbix-agent/*.log
     - /var/log/zabbix/*.log
@@ -261,8 +267,11 @@ Since only two mechanisms can stop a directory-level EACCES — making the direc
     - /var/log/redis/*.log
     - /var/log/unattended-upgrades/*.log
     - /var/log/jellyfin/*.log
+  exclude:
+    - /var/log/apt/term.log          # hardlink duplicate of history.log
+    - /var/log/proftpd/controls.log  # root-only, unreadable by Vector
   ```
-- The list is **data-derived, not guessed**: `stats by (file) count()` over 30 days per host in VictoriaLogs shows exactly which files the file source has ever collected — all are direct children of `/var/log/<app>/`, and the union across hosts is the list above. No currently-collected log is lost.
+- The list is **data-derived, not guessed**: `stats by (file) count()` over 30 days per host in VictoriaLogs shows exactly which files the file source has ever collected — all are direct children of `/var/log/<app>/`, and the union across hosts is the list above. Two directories were additionally recovered from *silent* tracking (no events, no errors under the old pattern): `/var/log/mysql` (MariaDB on web01/oss01) and `/var/log/proftpd` (web01). No currently-collected log is lost. Top-level system logs (`/var/log/syslog`, `auth.log`, …) are deliberately absent: on Debian they are journald mirrors (verified per host), so collecting them too would double-count — see [vector-logging-coverage-research.md](vector-logging-coverage-research.md).
 - **A pattern for a directory that does not exist on a host is a silent no-op** (glob crate: `metadata()` fails → entry skipped, no error), so one shared list safely covers all 7 hosts.
 - Restricted directories are simply never globbed → no EACCES ERRORs. If you later want e.g. ceph or chrony logs, grant Vector read access to that path on the host *and* add its directory to the include list.
 - `exclude: /var/log/apt/term.log` keeps one member of the hardlink pair (the canonical `history.log`) → stops the ~25k/day fingerprint INFO flood. On hosts where Vector was previously tracking `term.log`, the next scan sees the same fingerprint under a new path and logs a **one-time** "Watched file has been renamed" INFO, then continues from its checkpoint — no data loss or duplication.
@@ -273,7 +282,7 @@ Since only two mechanisms can stop a directory-level EACCES — making the direc
 1. All 4 rendered variants (logserver/client × docker/no-docker) parse as YAML and pass `vector validate --no-environment` (Vector 0.58.0 locally; deployed hosts run 0.57.0 — both accept the config).
 2. Glob semantics verified against source, not just docs: Vector v0.58.0 tarball (`lib/file-source/src/paths_provider.rs`, `src/internal_events/file.rs`) + glob crate v0.3.3 (`fill_todo` in `src/lib.rs`).
 3. Per-host inventory of collected files pulled from VictoriaLogs (30 d, `stats by (file) count()` per host) — the include list is that union.
-4. Local runtime reproduction of EACCES-as-non-root was attempted and is **inconclusive** in this container (no root/sudo; user-namespace uid mapping blocked because `newuidmap`/`newgidmap` are not installed). The source-code analysis above substitutes for it; the live error signatures match the code paths exactly.
+4. Local runtime reproduction of EACCES-as-non-root, later completed on a live host (this machine, Vector 0.58.0, uid 1001): a test tree with an owner-`chmod 000` directory, an owner-`chmod 000` file and an apt hardlink pair reproduces all three error classes under the old pattern (23× each in 75 s) and zero errors under the new config; events verified in VictoriaLogs and via the Grafana API. See [vector-logging-coverage-research.md](vector-logging-coverage-research.md).
 
 **Expected after deployment:** `vector.service` volume drops from ~50–76k events/day to the benign ~56–97 event/day baseline per host; glob/fingerprint/file-read errors stop entirely; all previously collected application logs keep flowing unchanged (checkpoints continue). Verify post-deploy with:
 `_time:24h host:"<host>" AND unit:"vector.service" | stats count()` and the same three message-pattern counts as in the table above (all should be 0 except the baseline).

@@ -48,12 +48,25 @@ sources:
   # a pattern for a directory that does not exist on a host is a silent no-op
   # (glob crate: metadata() fails -> skip, no error). The list below is the
   # union of the app directories actually collected per host over the last
-  # 30 days (verified 2026-09-17 in VictoriaLogs). When a new app starts
-  # writing /var/log/<app>/<file>.log, add its directory here.
+  # 30 days (verified 2026-09-17 in VictoriaLogs), plus MariaDB and ProFTPD
+  # which were tracked silently under the old broad pattern and would have
+  # been lost by the narrowing. When a new app starts writing
+  # /var/log/<app>/<file>.log, add its directory here.
+  #
+  # Note: top-level system logs (/var/log/syslog, auth.log, kern.log, ...)
+  # are intentionally NOT listed. On Debian every daemon's syslog traffic
+  # reaches systemd-journald (verified per host in VictoriaLogs: sshd/cron
+  # SYSLOG_IDENTIFIER events all have source_type="journald"), so the
+  # journald source already carries that content; collecting the rsyslog
+  # mirror files too would double-count every system message. The old
+  # /var/log/*/*.log pattern never matched top-level files anyway (it
+  # requires a subdirectory).
   app_log_files:
     type: file
     include:
       - /var/log/apt/*.log
+      - /var/log/mysql/*.log
+      - /var/log/proftpd/*.log
       - /var/log/vzdump/*.log
       - /var/log/zabbix-agent/*.log
       - /var/log/zabbix/*.log
@@ -67,6 +80,10 @@ sources:
       # about the other. Exclude the duplicate so only history.log is
       # collected.
       - /var/log/apt/term.log
+      # ProFTPD's control log is root-only; it is discovered by the glob but
+      # unreadable, which would flood ERRORs from the fingerprint read.
+      # File-level excludes work (they are applied before tracking starts).
+      - /var/log/proftpd/controls.log
     data_dir: /var/lib/vector
 
 {% if vector_docker_enabled | default(false) %}
