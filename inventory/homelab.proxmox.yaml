@@ -8,7 +8,13 @@ want_proxmox_nodes_ansible_host: true
 #user: "{{ lookup('env', 'PM_USER') }}"
 #password: "{{ lookup('env', 'PM_PASS') }}"
 compose:
-  ansible_host: proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
+  ansible_host: >-
+    proxmox_agent_interfaces[1]["ip-addresses"][0].split('/')[0]
+    if proxmox_vmtype == 'qemu'
+    else (proxmox_lxc_interfaces
+         | selectattr('name', 'eq', 'eth0')
+         | map(attribute='inet')
+         | first}.split('/')[0]
 keyed_groups:
   - key: proxmox_tags_parsed
     prefix: tag
