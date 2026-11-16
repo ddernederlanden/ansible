@@ -14,7 +14,7 @@ compose:
     else (proxmox_lxc_interfaces
          | selectattr('name', 'eq', 'eth0')
          | map(attribute='inet')
-         | first}.split('/')[0]
+         | first).split('/')[0]
 keyed_groups:
   - key: proxmox_tags_parsed
     prefix: tag
