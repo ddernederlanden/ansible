@@ -1,6 +1,12 @@
 - hosts: all
   become: true
   become_user: root
+  vars:
+    # Hosts that must not be rebooted mid-run. oss01 runs this playbook on a
+    # schedule, so rebooting it here would interrupt the run itself. For these
+    # hosts the reboot is scheduled instead (see task below).
+    no_reboot_hosts:
+      - 'oss01.itty.nl'
   tasks:
    - name: Upgrade all apt packages
      apt: upgrade=dist update_cache=yes force_apt_get=yes
@@ -28,4 +34,18 @@
      when: 
        - ansible_facts['distribution'] in ("Debian", "Ubuntu")
        - reboot_required_file.stat.exists
-       - inventory_hostname != 'oss01.itty.nl'
+       - inventory_hostname not in no_reboot_hosts
+
+   - name: Schedule a reboot for the excluded host
+     # oss01 is excluded from the immediate reboot above because it is the host
+     # running this playbook. Schedule the reboot instead, so it fires after the
+     # playbook run has finished. The zabbix-server (and everything else) comes
+     # up at boot as usual.
+     ansible.builtin.shell:
+       cmd: 'shutdown -r +30 "Reboot initiated by Ansible due to kernel updates (scheduled +30 min)"'
+       executable: /bin/sh
+     changed_when: true
+     when:
+       - ansible_facts['distribution'] in ("Debian", "Ubuntu")
+       - reboot_required_file.stat.exists
+       - inventory_hostname in no_reboot_hosts
