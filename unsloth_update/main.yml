@@ -54,6 +54,27 @@
     unsloth_force_restart: false
 
   tasks:
+    # become_user tasks need the module temp files to be readable by the
+    # target user. ansible-core tries setfacl first (needs the acl package
+    # on the target), then chown (needs a root connection user), and finally
+    # falls back to `chmod 'A+user:<u>:rx:allow'` -- Apple/NFS ACL syntax
+    # that GNU chmod rejects with "invalid mode". With an unprivileged
+    # connection user and no acl package, every become_user task dies there.
+    # See ansible/ansible#85503. Make sure setfacl exists before any
+    # become_user task runs.
+    - name: Check whether setfacl is available
+      ansible.builtin.shell: command -v setfacl
+      register: setfacl_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install the acl package (provides setfacl)
+      ansible.builtin.apt:
+        name: acl
+        state: present
+      become: true
+      when: setfacl_check.rc != 0
+
     - name: Read current IPv6 disable state
       ansible.builtin.command: sysctl -n net.ipv6.conf.all.disable_ipv6
       register: ipv6_before
