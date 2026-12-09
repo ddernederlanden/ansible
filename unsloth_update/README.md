@@ -84,11 +84,52 @@ curl -s http://<host>:8888       # studio web UI
 
 ## Tested
 
-2026-12-09: end-to-end in a `debian:trixie` docker container (connection
-plugin `community.docker.docker`, host pattern `ai-agent`):
+2026-12-09, end-to-end against a `debian:trixie` docker container
+(connection plugin `community.docker.docker`, host pattern `ai-agent`,
+`ai-agent` user with sudo; `--privileged` so `/proc/sys` is writable as on a
+real host):
 
-- first run: installer completed fully non-interactive (no prompts), IPv6
-  disabled, screen session started with the crontab command
-- second run: version unchanged -> studio left running (no restart)
-- `-e unsloth_force_restart=true`: old session killed, new one started
-- no session present: playbook starts one
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | First run, nothing installed yet | installer ran fully non-interactive; it exits 1 in the container only because the CUDA llama.cpp prebuild cannot run without NVIDIA driver libs (container artifact — the real host has them). Playbook aborted at the installer task without touching any session, which is the correct behavior on a failed update. |
+| 2 | Re-run after installing cmake/git/build-essential (installer exits 0, source-builds llama.cpp) | IPv6 already disabled -> task skipped; version unchanged; no session -> one started; studio healthy on :8888 |
+| 3 | Re-run with session running, version unchanged | nothing restarted (studio PID identical); stop/wait/start all skipped |
+| 4 | `-e unsloth_force_restart=true` | old session stopped, new one started (new PID), studio healthy |
+| 5 | Session killed manually, then re-run | playbook starts a fresh session (new PID), studio healthy |
+| 6 | Simulated update (shim reports a fake old version, real installer restores it) | version diff detected -> old session stopped, new one started (new PID), studio healthy |
+
+Also verified:
+
+- `UNSLOTH_SKIP_AUTOSTART=1` plus no TTY: the installer never prompts; the
+  `Start Unsloth Studio now? [Y/n]` section is skipped entirely.
+- Task-level `environment:` reaches the installer through `become_user` (sudo).
+- The started session runs the exact crontab command plus an explicit `HOME`
+  export, and registers in `/run/screen/S-ai-agent`.
+
+Reproducing (from the repo root):
+
+```
+docker run -d --name ai-agent --privileged debian:trixie sleep infinity
+docker exec ai-agent apt-get update -qq
+docker exec ai-agent apt-get install -y -qq python3 sudo screen curl procps iproute2 \
+  cmake git build-essential libcurl4-openssl-dev
+docker exec ai-agent useradd -m -s /bin/bash ai-agent
+
+cat > /tmp/unsloth-test-inventory.yml <<'EOF'
+all:
+  hosts:
+    ai-agent:
+      ansible_connection: community.docker.docker
+      ansible_host: ai-agent
+      ansible_user: root
+EOF
+
+ansible-playbook -i /tmp/unsloth-test-inventory.yml unsloth_update/main.yml
+
+docker rm -f ai-agent
+```
+
+Container caveats (not relevant to the real host): `--privileged` is only
+needed so the runtime `sysctl -w` can write (`/proc/sys` is mounted read-only
+in normal containers), and without the build tools the installer's CUDA
+llama.cpp prebuild fails inside the container, forcing a source build.
