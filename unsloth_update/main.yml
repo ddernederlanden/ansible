@@ -1,0 +1,140 @@
+---
+# Update Unsloth Studio on the ai-agent host and restart it.
+#
+# Background:
+#   Unsloth Studio is started at boot from the ai-agent user's crontab:
+#     @reboot /usr/bin/screen -dmS unsloth /bin/bash -c '... unsloth studio
+#     --enable-tools -H 0.0.0.0 > ~/unsloth.log 2>&1'
+#   The official installer (curl -fsSL https://unsloth.ai/install.sh | sh)
+#   updates the files under ~/.unsloth but never touches the running process,
+#   so a new version only becomes active after a reboot or after manually
+#   restarting the screen session. This playbook does the whole job:
+#     1. temporarily disable IPv6 (sysctl -w; resets on reboot)
+#     2. run the installer as the ai-agent user, non-interactively:
+#        UNSLOTH_SKIP_AUTOSTART=1 suppresses the final "Start Unsloth Studio
+#        now? [Y/n]" prompt (without a TTY the installer would answer "n"
+#        anyway, but the env var makes it explicit)
+#     3. if the unsloth version changed (or -e unsloth_force_restart=true),
+#        kill the old screen session and start a new one with the same
+#        command as the crontab entry. If no session is running at all,
+#        start one.
+#
+# Usage:
+#   ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml
+#
+#   # if the inventory hostname differs from "ai-agent":
+#   ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml \
+#     -e unsloth_target_host=<name>
+#   # restart studio even when the version did not change:
+#   ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml \
+#     -e unsloth_force_restart=true
+#
+# Notes:
+#   - The installer's only hard requirement is curl or wget; everything else
+#     it wants (build tools) is optional and only warns. If a hard requirement
+#     is missing it tries passwordless sudo and fails without it, so install
+#     curl first on a bare host.
+#   - Restarting studio interrupts anything running inside it (agents,
+#     downloads).
+#   - Re-enable IPv6 again with: sudo sysctl -w net.ipv6.conf.all.disable_ipv6=0
+
+- name: Update Unsloth Studio on the ai-agent host
+  hosts: "{{ unsloth_target_host | default('ai-agent') }}"
+  gather_facts: false
+
+  vars:
+    unsloth_user: ai-agent
+    unsloth_home: "/home/{{ unsloth_user }}"
+    unsloth_bin: "{{ unsloth_home }}/.local/bin/unsloth"
+    unsloth_log: "{{ unsloth_home }}/unsloth.log"
+    unsloth_screen_session: unsloth
+    # Keep in sync with the @reboot crontab entry, so a playbook restart and
+    # a reboot end up with an identical process.
+    unsloth_studio_args: "--enable-tools -H 0.0.0.0"
+    unsloth_force_restart: false
+
+  tasks:
+    - name: Read current IPv6 disable state
+      ansible.builtin.command: sysctl -n net.ipv6.conf.all.disable_ipv6
+      register: ipv6_before
+      changed_when: false
+      become: true
+
+    - name: Temporarily disable IPv6
+      ansible.builtin.command: sysctl -w net.ipv6.conf.all.disable_ipv6=1
+      when: ipv6_before.stdout | trim != '1'
+      become: true
+
+    - name: Read installed unsloth version
+      ansible.builtin.command: "{{ unsloth_bin }} --version"
+      register: unsloth_version_before
+      changed_when: false
+      failed_when: false
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    - name: Run the Unsloth installer (non-interactive)
+      ansible.builtin.shell:
+        cmd: curl -fsSL https://unsloth.ai/install.sh | sh
+      environment:
+        UNSLOTH_SKIP_AUTOSTART: "1"
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    - name: Read updated unsloth version
+      ansible.builtin.command: "{{ unsloth_bin }} --version"
+      register: unsloth_version_after
+      changed_when: false
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    - name: Decide whether Unsloth Studio needs a restart
+      ansible.builtin.set_fact:
+        unsloth_needs_restart: >-
+          {{ unsloth_force_restart | bool
+             or (unsloth_version_before.stdout | default('') | trim)
+                != (unsloth_version_after.stdout | default('') | trim) }}
+
+    - name: Look for an existing unsloth screen session
+      ansible.builtin.shell:
+        cmd: screen -ls | grep -w {{ unsloth_screen_session }} || true
+      register: unsloth_screen_check
+      changed_when: false
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    - name: Stop the old unsloth screen session
+      ansible.builtin.command: screen -S {{ unsloth_screen_session }} -X quit
+      when:
+        - unsloth_needs_restart
+        - unsloth_screen_check.stdout | trim | length > 0
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    - name: Wait until the old session is gone
+      ansible.builtin.shell:
+        cmd: screen -ls | grep -w {{ unsloth_screen_session }} || true
+      register: unsloth_screen_gone
+      until: unsloth_screen_gone.stdout | trim | length == 0
+      retries: 15
+      delay: 2
+      changed_when: false
+      when:
+        - unsloth_needs_restart
+        - unsloth_screen_check.stdout | trim | length > 0
+      become: true
+      become_user: "{{ unsloth_user }}"
+
+    # Same command as the @reboot crontab entry, plus an explicit HOME export
+    # so the process is identical no matter what environment become sets.
+    - name: Start a fresh unsloth session
+      ansible.builtin.shell:
+        cmd: >-
+          screen -dmS {{ unsloth_screen_session }} /bin/bash -c
+          'export HOME={{ unsloth_home }};
+          export PATH="{{ unsloth_home }}/.local/bin:$PATH";
+          {{ unsloth_bin }} studio {{ unsloth_studio_args }} > {{ unsloth_log }} 2>&1'
+      when:
+        - unsloth_needs_restart or unsloth_screen_check.stdout | trim | length == 0
+      become: true
+      become_user: "{{ unsloth_user }}"
