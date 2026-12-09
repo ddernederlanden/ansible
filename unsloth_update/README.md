@@ -82,6 +82,34 @@ tail -f /home/ai-agent/unsloth.log
 curl -s http://<host>:8888       # studio web UI
 ```
 
+## Troubleshooting
+
+### `chmod: invalid mode: 'A+user:ai-agent:rx:allow'` on become_user tasks
+
+Symptom: the playbook dies at the first `become_user` task (e.g. "Read
+installed unsloth version") with:
+
+```
+Failed to set permissions on the temporary files Ansible needs to create
+when becoming an unprivileged user (rc: 1, err: chmod: invalid mode:
+'A+user:ai-agent:rx:allow' ...)
+```
+
+Cause: ansible-core makes the module temp files readable for the become user
+via this fallback chain: `setfacl` (needs the `acl` package on the target) ->
+`chown` (needs a root connection user) -> `chmod` with Apple/NFS ACL syntax,
+which GNU `chmod` rejects. With an unprivileged connection user (e.g.
+`debian`) and no `acl` package installed, every step after setfacl fails.
+See ansible/ansible#85503 and #74830.
+
+Fix: the playbook now installs the `acl` package itself (first two tasks,
+before any `become_user` task). If you run into this with an older checkout,
+run `sudo apt-get install -y acl` on the target once.
+
+Note: the docker test below connected as root, where the `chown` fallback
+succeeds and the bug never triggers — which is why it went unnoticed until
+the first real run from Semaphore with the `debian` connection user.
+
 ## Tested
 
 2026-12-09, end-to-end against a `debian:trixie` docker container
