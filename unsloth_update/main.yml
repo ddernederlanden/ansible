@@ -2,22 +2,28 @@
 # Update Unsloth Studio on the ai-agent host and restart it.
 #
 # Background:
-#   Unsloth Studio is started at boot from the ai-agent user's crontab:
-#     @reboot /usr/bin/screen -dmS unsloth /bin/bash -c '... unsloth studio
-#     --enable-tools -H 0.0.0.0 > ~/unsloth.log 2>&1'
+#   Unsloth Studio runs as a system-wide systemd service:
+#     /etc/systemd/system/unsloth-studio.service
+#   (User=ai-agent, ExecStart=.../unsloth studio --enable-tools -H 0.0.0.0,
+#   Restart=on-failure, WantedBy=multi-user.target). It is enabled, so it
+#   starts at boot and survives logouts and SSH drops. The service file is
+#   maintained by hand, not by this playbook -- create it once before the
+#   first run. (Previously studio ran in a detached screen session; that died
+#   with the Ansible SSH session's systemd cgroup on teardown, which is why
+#   this moved to systemd.)
 #   The official installer (curl -fsSL https://unsloth.ai/install.sh | sh)
 #   updates the files under ~/.unsloth but never touches the running process,
-#   so a new version only becomes active after a reboot or after manually
-#   restarting the screen session. This playbook does the whole job:
+#   so a new version only becomes active after restarting the service. This
+#   playbook does the whole job:
 #     1. temporarily disable IPv6 (sysctl -w; resets on reboot)
 #     2. run the installer as the ai-agent user, non-interactively:
 #        UNSLOTH_SKIP_AUTOSTART=1 suppresses the final "Start Unsloth Studio
 #        now? [Y/n]" prompt (without a TTY the installer would answer "n"
 #        anyway, but the env var makes it explicit)
 #     3. if the unsloth version changed (or -e unsloth_force_restart=true),
-#        kill the old screen session and start a new one with the same
-#        command as the crontab entry. If no session is running at all,
-#        start one.
+#        restart the unsloth-studio service. If it is not running, start it.
+#     4. verify the service is active and answers on :8888/api/health, so the
+#        play fails loudly instead of reporting success on a dead studio.
 #
 # Usage:
 #   ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml
@@ -46,11 +52,10 @@
     unsloth_user: ai-agent
     unsloth_home: "/home/{{ unsloth_user }}"
     unsloth_bin: "{{ unsloth_home }}/.local/bin/unsloth"
-    unsloth_log: "{{ unsloth_home }}/unsloth.log"
-    unsloth_screen_session: unsloth
-    # Keep in sync with the @reboot crontab entry, so a playbook restart and
-    # a reboot end up with an identical process.
-    unsloth_studio_args: "--enable-tools -H 0.0.0.0"
+    # systemd unit defined in /etc/systemd/system/unsloth-studio.service. The
+    # launch args (--enable-tools -H 0.0.0.0) live in that file, not here; the
+    # service is the single source of truth for how studio is started.
+    unsloth_service: unsloth-studio
     unsloth_force_restart: false
 
   tasks:
@@ -116,46 +121,33 @@
              or (unsloth_version_before.stdout | default('') | trim)
                 != (unsloth_version_after.stdout | default('') | trim) }}
 
-    - name: Look for an existing unsloth screen session
-      ansible.builtin.shell:
-        cmd: screen -ls | grep -w {{ unsloth_screen_session }} || true
-      register: unsloth_screen_check
+    - name: Check whether the unsloth-studio service is active
+      ansible.builtin.command: systemctl is-active {{ unsloth_service }}
+      register: unsloth_service_state
       changed_when: false
+      failed_when: false
       become: true
-      become_user: "{{ unsloth_user }}"
 
-    - name: Stop the old unsloth screen session
-      ansible.builtin.command: screen -S {{ unsloth_screen_session }} -X quit
-      when:
-        - unsloth_needs_restart
-        - unsloth_screen_check.stdout | trim | length > 0
+    # Restart only when the version changed (or force) or the service is not
+    # running, so a healthy, up-to-date studio is never interrupted. When the
+    # service is down this starts it. systemd drops to User=ai-agent from the
+    # unit file, so no become_user is needed here.
+    - name: Restart Unsloth Studio via systemd
+      ansible.builtin.command: systemctl restart {{ unsloth_service }}
+      when: unsloth_needs_restart or unsloth_service_state.stdout | trim != 'active'
       become: true
-      become_user: "{{ unsloth_user }}"
 
-    - name: Wait until the old session is gone
-      ansible.builtin.shell:
-        cmd: screen -ls | grep -w {{ unsloth_screen_session }} || true
-      register: unsloth_screen_gone
-      until: unsloth_screen_gone.stdout | trim | length == 0
-      retries: 15
+    # The real proof the studio is alive: it must answer the health endpoint.
+    # A process that starts and then dies leaves systemd showing "active" for
+    # a moment but never serves here, so this fails the play instead of
+    # reporting success on a dead studio. /api/health is a liveness probe
+    # (bounded hardware detection, no model load), so it answers ~10s after
+    # uvicorn is up; 30x2s is a generous margin.
+    - name: Wait until Unsloth Studio answers on :8888
+      ansible.builtin.command: curl -fsS -o /dev/null http://127.0.0.1:8888/api/health
+      register: unsloth_health
+      until: unsloth_health.rc == 0
+      retries: 30
       delay: 2
       changed_when: false
-      when:
-        - unsloth_needs_restart
-        - unsloth_screen_check.stdout | trim | length > 0
       become: true
-      become_user: "{{ unsloth_user }}"
-
-    # Same command as the @reboot crontab entry, plus an explicit HOME export
-    # so the process is identical no matter what environment become sets.
-    - name: Start a fresh unsloth session
-      ansible.builtin.shell:
-        cmd: >-
-          screen -dmS {{ unsloth_screen_session }} /bin/bash -c
-          'export HOME={{ unsloth_home }};
-          export PATH="{{ unsloth_home }}/.local/bin:$PATH";
-          {{ unsloth_bin }} studio {{ unsloth_studio_args }} > {{ unsloth_log }} 2>&1'
-      when:
-        - unsloth_needs_restart or unsloth_screen_check.stdout | trim | length == 0
-      become: true
-      become_user: "{{ unsloth_user }}"

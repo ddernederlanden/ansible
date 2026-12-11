@@ -5,21 +5,52 @@ version active without a reboot.
 
 ## Why this exists
 
-Unsloth Studio is started at boot from the `ai-agent` user's crontab:
+Unsloth Studio runs as a system-wide systemd service,
+`/etc/systemd/system/unsloth-studio.service`:
 
+```ini
+[Unit]
+Description=Unsloth Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ai-agent
+WorkingDirectory=/home/ai-agent
+Environment=HOME=/home/ai-agent
+Environment=PATH=/home/ai-agent/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+ExecStart=/home/ai-agent/.local/bin/unsloth studio --enable-tools -H 0.0.0.0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
 ```
-@reboot /usr/bin/screen -dmS unsloth /bin/bash -c 'export PATH="/home/ai-agent/.local/bin:$PATH"; /home/ai-agent/.local/bin/unsloth studio --enable-tools -H 0.0.0.0 > /home/ai-agent/unsloth.log 2>&1'
-```
+
+It is `systemctl enable`d, so it starts at boot and survives logouts and SSH
+drops. The service file is maintained by hand, not by this playbook — create it
+once before the first run.
 
 The official installer (`curl -fsSL https://unsloth.ai/install.sh | sh`)
 updates the files under `~/.unsloth` but never touches the running process, so
-after an update the old version keeps serving until either:
+after an update the old version keeps serving until the service is restarted.
+This playbook runs the installer, restarts the service when the version
+changed, and verifies studio is actually answering. It also applies the IPv6
+workaround that tends to be needed around installer/studio downloads.
 
-- the host reboots (crontab `@reboot` starts the new one), or
-- the existing screen session is killed and a new one is started.
+### Why it moved off screen
 
-This playbook does the second option, plus the IPv6 workaround that tends to
-be needed around installer/studio downloads.
+The previous design started studio in a detached `screen -dmS` session from
+inside the Ansible/SSH session. That session lives in its own systemd user
+scope (`session-N.scope`) with `KillMode=control-group`, so when the SSH
+session tears down (logout or disconnect) systemd kills every process in the
+scope — studio included — no matter which user owns it. With no lingering
+enabled for `ai-agent`, nothing kept studio alive afterwards, yet the play
+still reported success because it never checked that studio was really running.
+Running under `system.slice/unsloth-studio.service` removes both problems, and
+the playbook now verifies the service after starting it.
 
 ## What it does
 
@@ -33,13 +64,17 @@ be needed around installer/studio downloads.
    TTY, where the installer would answer `n` on its own, but the env var makes
    the intent explicit.) The installer's only hard requirement is `curl` or
    `wget`; optional build tools only produce warnings.
-3. **Restart studio if the version changed**: compares `unsloth --version`
-   before/after the install. On a difference (or with
-   `-e unsloth_force_restart=true`) it kills the `unsloth` screen session,
-   waits for it to exit, and starts a fresh detached session running the exact
-   same command as the crontab entry (with an explicit `HOME` export so the
-   process environment is identical regardless of how `become` sets it up).
-   If no session is running at all, it starts one.
+3. **Restart the service if needed**: compares `unsloth --version` before/after
+   the install. On a difference (or with `-e unsloth_force_restart=true`) it
+   runs `systemctl restart unsloth-studio`. If the service is not active for
+   any reason it is (re)started the same way, so the play always leaves studio
+   running. systemd drops to `User=ai-agent` from the unit file, so no
+   `become_user` is involved.
+4. **Verify studio is actually up**: polls `http://127.0.0.1:8888/api/health`
+   until it answers 200 (up to ~60s). `/api/health` is a liveness probe (bounded
+   hardware detection, no model load) so it responds ~10s after uvicorn is up.
+   A process that starts and then dies never answers here, so the play fails
+   loudly instead of reporting success on a dead studio.
 
 Restarting interrupts anything running inside studio (agents, downloads).
 
@@ -57,7 +92,7 @@ name: `hosts: "{{ unsloth_target_host | default('ai-agent') }}"`.
 | `unsloth_target_host` | `ai-agent` | Inventory hostname to run against. Override with `-e` if the VM is named differently. |
 | `unsloth_force_restart` | `false` | Restart studio even when the version did not change. |
 | `unsloth_user` | `ai-agent` | User that owns the unsloth install. |
-| `unsloth_studio_args` | `--enable-tools -H 0.0.0.0` | Studio launch args; keep in sync with the crontab entry. |
+| `unsloth_service` | `unsloth-studio` | systemd unit to restart and verify; must match `/etc/systemd/system/<name>.service`. Launch args live in that unit, not here. |
 
 Examples:
 
@@ -74,12 +109,14 @@ run is synchronous, so just let it finish.
 
 ## Verification
 
-After a run:
+The playbook verifies studio itself (final task "Wait until Unsloth Studio
+answers on :8888"). To check by hand after a run:
 
 ```
-screen -ls                       # should show a (Detached) "unsloth" session
-tail -f /home/ai-agent/unsloth.log
-curl -s http://<host>:8888       # studio web UI
+systemctl status unsloth-studio           # active (running), in system.slice
+curl -s http://127.0.0.1:8888/api/health  # {"status":"healthy",...}
+curl -s http://<host>:8888                # studio web UI
+journalctl -u unsloth-studio -n 50        # recent studio logs
 ```
 
 ## Troubleshooting
@@ -110,7 +147,33 @@ Note: the docker test below connected as root, where the `chown` fallback
 succeeds and the bug never triggers — which is why it went unnoticed until
 the first real run from Semaphore with the `debian` connection user.
 
+### `Failed to restart unsloth-studio.service: Unit unsloth-studio.service not found`
+
+The playbook does not create the service. `/etc/systemd/system/unsloth-studio.service`
+must exist and be `systemctl enable`d before the first run — see the unit file
+under "Why this exists" above. If you named the unit differently, override
+`unsloth_service` to match.
+
 ## Tested
+
+### 2026-12-11 — systemd migration (real host)
+
+Validated the new restart/verify tasks against the real `ai-agent` host:
+
+- `ansible-playbook --syntax-check` passes.
+- `systemctl is-active unsloth-studio` -> `active`; with the service active and
+  no version change the restart task is correctly **skipped** (a healthy studio
+  is never interrupted).
+- The health check passes when studio answers `/api/health` (200) and **fails
+  the play** (exit 2) against a dead endpoint — the regression behind the
+  original "green play, dead studio" incident.
+- Studio runs in `system.slice/unsloth-studio.service`, not a session scope, so
+  it survives SSH/session teardown.
+
+`systemctl restart` and `become: true` need root; they run on the real Semaphore
+execution (the only connection user with sudo).
+
+### 2026-12-09 — docker end-to-end (pre-migration, screen-based)
 
 2026-12-09, end-to-end against a `debian:trixie` docker container
 (connection plugin `community.docker.docker`, host pattern `ai-agent`,
