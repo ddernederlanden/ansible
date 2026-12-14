@@ -4,9 +4,17 @@
   become: true
   vars:
     logserver_hostname: "oss01.itty.nl"
-    gpg_key_url_apt: "https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public"
-    gpg_key_url_yum: "https://keys.datadoghq.com/DATADOG_RPM_KEY_CURRENT.public"
-    apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
+    # Vector's eigen signing-sleutel ("Vector Package Signing (COSE)").
+    # Sinds de key-rotatie (okt 2026) signaturent apt.vector.dev niet meer
+    # met de oude Datadog-sleutels; de setup-script canonicaliseert op deze
+    # sleutel + fingerprint (zie https://setup.vector.dev).
+    vector_gpg_key_url: "https://install.datadoghq.com/vector/keys/vector-packages.asc"
+    vector_gpg_key_fingerprint: "FBC83025C7F26E39DBCCDCD9ED518768DAA61968"
+    apt_keyring_path: "/usr/share/keyrings/vector-archive-keyring.gpg"
+    # Veroud pad uit eerdere playbook-versie (bevate een Datadog-sleutel i.p.v.
+    # de Vector-sleutel); wordt opgeruimd zodat geen verouderde sleutel
+    # achterblijft.
+    legacy_apt_keyring_path: "/usr/share/keyrings/datadog-archive-keyring.gpg"
 
     # Docker-log source enablement per host.
     #   auto (default): enabled when /var/run/docker.sock exists on the host
@@ -35,16 +43,57 @@
             state: directory
             mode: '0755'
 
-        - name: Download GPG sleutel en zet om naar de-armored format
+        - name: Download Vector GPG sleutel (armored)
           ansible.builtin.get_url:
-            url: "{{ gpg_key_url_apt }}"
-            dest: "/tmp/vector.pub"
+            url: "{{ vector_gpg_key_url }}"
+            dest: /tmp/vector-packages.asc
             mode: '0644'
+          register: vector_key_download
 
-        - name: De-armor GPG sleutel voor APT (moderne standaard)
+        - name: Verifieer dat de gedownloade sleutel de verwachte Vector-sleutel is
           ansible.builtin.command:
-            cmd: gpg --dearmor -o {{ apt_keyring_path }} /tmp/vector.pub
-            creates: "{{ apt_keyring_path }}"
+            cmd: gpg --show-keys --with-colons /tmp/vector-packages.asc
+          register: vector_key_info
+          changed_when: false
+
+        - name: Fail als de fingerprint niet matcht (verwachte Vector COSE-sleutel)
+          ansible.builtin.assert:
+            that: vector_gpg_key_fingerprint in vector_key_info.stdout
+            fail_msg: >-
+              Gedownloade sleutel heeft fingerprint {{ vector_gpg_key_fingerprint }}
+              niet; abort om een verkeerde/verouderde sleutel te installeren.
+
+        # Bewust GEEN `creates:`: bij een sleutel-rotatie of -verloop moet de
+        # keyring herzien kunnen worden. De dearmor draait alleen als de
+        # download inhoudelijk wijzigde of de keyring ontbreekt (get_url is
+        # idempotent via checksum), dus een herhaalde run met een intacte,
+        # onveranderde keyring verandert niets.
+        - name: Check of de keyring bestaat
+          ansible.builtin.stat:
+            path: "{{ apt_keyring_path }}"
+          register: vector_keyring_stat
+
+        - name: De-armor GPG sleutel naar keyring (ververst bij sleutelwijziging)
+          ansible.builtin.command:
+            cmd: gpg --batch --yes --dearmor -o {{ apt_keyring_path }} /tmp/vector-packages.asc
+          when: vector_key_download.changed or not vector_keyring_stat.stat.exists
+
+        # apt_repository voegt een niet-identieke regel bij bestaande bestanden
+        # TOE i.p.v. te vervangen; dat geeft een Signed-By-conflict zodra het
+        # oude bronbestand nog naar de verouderde keyring wijst. Verwijder
+        # daarom eerst het verouderde definitiesbestand (alleen als het nog
+        # naar het oude pad verwijst, zodat latere runs idempotent blijven).
+        - name: Check of het bronbestand nog naar de verouderde keyring verwijst
+          ansible.builtin.command: grep -qF '{{ legacy_apt_keyring_path }}' /etc/apt/sources.list.d/vector.list
+          register: legacy_repo_check
+          failed_when: false
+          changed_when: false
+
+        - name: Verwijder verouderde Vector repo-definitie
+          ansible.builtin.file:
+            path: /etc/apt/sources.list.d/vector.list
+            state: absent
+          when: legacy_repo_check.rc == 0
 
         - name: Voeg Vector repository toe met signed-by
           ansible.builtin.apt_repository:
@@ -52,6 +101,14 @@
             state: present
             filename: vector
             update_cache: true
+
+        # Eerst de repo naar de nieuwe keyring wijzen, DAN de verouderde
+        # keyring opruimen: zolang het oude bronbestand nog op het oude
+        # pad wijst, mag dat bestand niet verdwijnen (apt faalt anders).
+        - name: Verwijder verouderde Datadog-keyring uit eerdere playbook-runs
+          ansible.builtin.file:
+            path: "{{ legacy_apt_keyring_path }}"
+            state: absent
 
     # --- ALMALINUX / REDHAT SECTIE ---
     - name: Setup Vector Repo op AlmaLinux
@@ -61,7 +118,7 @@
         baseurl: "https://yum.vector.dev/stable/vector-0/$basearch/"
         gpgcheck: true
         repo_gpgcheck: true
-        gpgkey: "{{ gpg_key_url_yum }}"
+        gpgkey: "{{ vector_gpg_key_url }}"
         enabled: true
       when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
