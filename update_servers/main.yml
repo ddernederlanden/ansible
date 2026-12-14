@@ -11,6 +11,18 @@
    - name: Upgrade all apt packages
      apt: upgrade=dist update_cache=yes force_apt_get=yes
      when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+   # After a dist-upgrade, orphaned dependencies and obsolete kernels pile up
+   # and slowly eat the root filesystem -- this is what filled / on filesrv.
+   # autoremove drops the unneeded packages (the running and newest kernel are
+   # kept), clean flushes the downloaded .deb cache. Both are safe to run on
+   # every host on every update: autoremove is idempotent (ok when nothing is
+   # left to remove), and clean is a harmless flush of the package cache.
+   - name: Remove unneeded packages and obsolete kernels (apt autoremove)
+     apt: autoremove=yes
+     when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+   - name: Clear the apt package cache (apt clean)
+     apt: clean=yes
+     when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
    - name: Upgrade all dnf packages on RHEL
      ansible.builtin.dnf:
        name: "*"
