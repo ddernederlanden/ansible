@@ -1,0 +1,6 @@
+---
+# Hosts that must not be rebooted mid-run. oss01 runs this playbook on a
+# schedule, so rebooting it here would interrupt the run itself. For these
+# hosts the reboot is scheduled instead (see task below).
+update_servers_no_reboot_hosts:
+  - 'oss01.itty.nl'

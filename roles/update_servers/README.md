@@ -13,7 +13,7 @@ For every host in the inventory:
 2. **RHEL family** (CentOS/RHEL/AlmaLinux/CloudLinux/Rocky):
    `dnf name=* state=latest`.
 3. **Debian / Ubuntu reboot**: checks `/var/run/reboot-required` and reboots if
-   it exists. Hosts listed in `no_reboot_hosts` (currently only `oss01`) get the
+   it exists. Hosts listed in `update_servers_no_reboot_hosts` (currently only `oss01`) get the
    reboot *scheduled* (`shutdown -r +30`) instead, so a host that runs this
    playbook on a schedule is not interrupted mid-run.
 
@@ -50,12 +50,12 @@ Notes:
 ## Usage
 
 ```
-ansible-playbook -i inventory/homelab.proxmox.yaml update_servers/main.yml
+ansible-playbook -i inventory/homelab.proxmox.yaml playbooks/update_servers.yml
 ```
 
-`no_reboot_hosts` is a playbook var in `update_servers/main.yml`; add a host
-there if it must not be rebooted mid-run (its reboot is scheduled +30 min
-instead).
+`update_servers_no_reboot_hosts` is a role default in
+`roles/update_servers/defaults/main.yml`; add a host there if it must not be
+rebooted mid-run (its reboot is scheduled +30 min instead).
 
 ## Tested
 
@@ -109,9 +109,9 @@ all:
       ansible_user: root
 EOF
 
-ansible-playbook -i /tmp/apt-test-inventory.yml update_servers/main.yml
+ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/update_servers.yml
 # re-run to confirm autoremove is idempotent (ok, not changed)
-ansible-playbook -i /tmp/apt-test-inventory.yml update_servers/main.yml
+ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/update_servers.yml
 
 # inspect: orphans gone + cache emptied
 docker exec apt-test bash -c 'dpkg -l | grep -iE "libpcap|libdbus" || echo "orphans gone"; ls /var/cache/apt/archives/*.deb 2>/dev/null | wc -l'
