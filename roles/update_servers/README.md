@@ -50,7 +50,7 @@ Notes:
 ## Usage
 
 ```
-ansible-playbook -i inventory/homelab.proxmox.yaml playbooks/update_servers.yml
+ansible-playbook -i inventories/production/hosts.yml playbooks/update_servers.yml
 ```
 
 `update_servers_no_reboot_hosts` is a role default in
