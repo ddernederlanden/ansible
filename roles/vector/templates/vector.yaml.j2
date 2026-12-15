@@ -43,7 +43,7 @@ sources:
   # v0.58 source: lib/file-source/src/paths_provider.rs). /var/log contains
   # deliberately restricted directories (chrony, private, ceph, forticlient,
   # ...), so a broad pattern emits one ERROR per directory per scan cycle
-  # forever (~25k events/day per failing path; see docs/vector-improvements.md).
+  # forever (~25k events/day per failing path; see docs/vector-logging.md).
   # An explicit list only globs directories that are known to be readable;
   # a pattern for a directory that does not exist on a host is a silent no-op
   # (glob crate: metadata() fails -> skip, no error). The list below is the

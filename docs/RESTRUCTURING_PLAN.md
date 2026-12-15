@@ -51,18 +51,18 @@ history once done.
 ## Steps (small commits; playbooks keep working after each)
 
 - [x] 0. This plan; move `mail_server/` out of the repo
-- [ ] 1. Root config: `ansible.cfg` (`roles_path = roles` only),
+- [x] 1. Root config: `ansible.cfg` (`roles_path = roles` only),
       `.yamllint`, `.ansible-lint`, pinned `requirements.yml`
       (drop unused `community.general`; pin `community.proxmox`)
-- [ ] 2. Inventory → `inventories/production/` (plugin file → `hosts.yml`;
+- [x] 2. Inventory → `inventories/production/` (plugin file → `hosts.yml`;
       clean dead smart-quoted `#user/#password` lines)
-- [ ] 3. `roles/vector` + thin playbook; remove `manage_vector/`
-- [ ] 4. `roles/update_servers` + thin playbook; remove `update_servers/`
-- [ ] 5. `roles/update_unsloth` + thin playbook + README; remove
+- [x] 3. `roles/vector` + thin playbook; remove `manage_vector/`
+- [x] 4. `roles/update_servers` + thin playbook; remove `update_servers/`
+- [x] 5. `roles/update_unsloth` + thin playbook + README; remove
       `unsloth_update/`
-- [ ] 6. `roles/vm_template` + thin playbook (`hosts: localhost`); remove
+- [x] 6. `roles/vm_template` + thin playbook (`hosts: localhost`); remove
       `vm_template/`
-- [ ] 7. Docs: `docs/vector-logging.md` (fold), drop historical docs,
+- [x] 7. Docs: `docs/vector-logging.md` (fold), drop historical docs,
       `AGENTS.md`, root `README.md`, final lint pass
 
 ## Semaphore (outside this repo — update after merge)
