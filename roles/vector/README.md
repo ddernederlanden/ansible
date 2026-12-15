@@ -89,7 +89,7 @@ all:
       ansible_user: root
 EOF
 
-ansible-playbook -i /tmp/vector-test-inventory.yml manage_vector/main.yml
+ansible-playbook -i /tmp/vector-test-inventory.yml playbooks/manage_vector.yml
 docker rm -f vector-test
 ```
 

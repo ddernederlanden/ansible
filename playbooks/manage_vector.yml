@@ -1,0 +1,7 @@
+---
+- name: Install Vector (log shipping to VictoriaLogs)
+  hosts: all
+  ignore_unreachable: true
+  become: true
+  roles:
+    - vector
