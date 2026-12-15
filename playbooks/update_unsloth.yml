@@ -1,0 +1,6 @@
+---
+- name: Update Unsloth Studio on the ai-agent host
+  hosts: "{{ unsloth_target_host | default('ai-agent') }}"
+  gather_facts: false
+  roles:
+    - update_unsloth

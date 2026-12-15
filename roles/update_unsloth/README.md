@@ -1,4 +1,4 @@
-# unsloth_update
+# update_unsloth
 
 Playbook that updates Unsloth Studio on the `ai-agent` host and makes the new
 version active without a reboot.
@@ -65,7 +65,7 @@ the playbook now verifies the service after starting it.
    the intent explicit.) The installer's only hard requirement is `curl` or
    `wget`; optional build tools only produce warnings.
 3. **Restart the service if needed**: compares `unsloth --version` before/after
-   the install. On a difference (or with `-e unsloth_force_restart=true`) it
+   the install. On a difference (or with `-e update_unsloth_force_restart=true`) it
    runs `systemctl restart unsloth-studio`. If the service is not active for
    any reason it is (re)started the same way, so the play always leaves studio
    running. systemd drops to `User=ai-agent` from the unit file, so no
@@ -81,7 +81,7 @@ Restarting interrupts anything running inside studio (agents, downloads).
 ## Usage
 
 ```
-ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml
+ansible-playbook -i inventory/homelab.proxmox.yaml playbooks/update_unsloth.yml
 ```
 
 The inventory is dynamic (community.proxmox), so the play targets the host by
@@ -90,18 +90,19 @@ name: `hosts: "{{ unsloth_target_host | default('ai-agent') }}"`.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `unsloth_target_host` | `ai-agent` | Inventory hostname to run against. Override with `-e` if the VM is named differently. |
-| `unsloth_force_restart` | `false` | Restart studio even when the version did not change. |
-| `unsloth_user` | `ai-agent` | User that owns the unsloth install. |
-| `unsloth_service` | `unsloth-studio` | systemd unit to restart and verify; must match `/etc/systemd/system/<name>.service`. Launch args live in that unit, not here. |
+| `update_unsloth_force_restart` | `false` | Restart studio even when the version did not change. |
+| `update_unsloth_user` | `ai-agent` | User that owns the unsloth install. |
+| `update_unsloth_service` | `unsloth-studio` | systemd unit to restart and verify; must match `/etc/systemd/system/<name>.service`. Launch args live in that unit, not here. |
+| `update_unsloth_installer_url` | `https://unsloth.ai/install.sh` | Installer script URL; overridable (e.g. for testing against a stub). |
 
 Examples:
 
 ```
 # force a restart (e.g. config change, no new version)
-ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml -e unsloth_force_restart=true
+ansible-playbook -i inventory/homelab.proxmox.yaml playbooks/update_unsloth.yml -e update_unsloth_force_restart=true
 
 # host has a different inventory name
-ansible-playbook -i inventory/homelab.proxmox.yaml unsloth_update/main.yml -e unsloth_target_host=ai-agent-01
+ansible-playbook -i inventory/homelab.proxmox.yaml playbooks/update_unsloth.yml -e unsloth_target_host=ai-agent-01
 ```
 
 The installer can take several minutes (it re-syncs the uv-managed venv); the
@@ -152,7 +153,7 @@ the first real run from Semaphore with the `debian` connection user.
 The playbook does not create the service. `/etc/systemd/system/unsloth-studio.service`
 must exist and be `systemctl enable`d before the first run — see the unit file
 under "Why this exists" above. If you named the unit differently, override
-`unsloth_service` to match.
+`update_unsloth_service` to match.
 
 ## Tested
 
@@ -197,7 +198,9 @@ Also verified:
 - The started session runs the exact crontab command plus an explicit `HOME`
   export, and registers in `/run/screen/S-ai-agent`.
 
-Reproducing (from the repo root):
+Reproducing (from the repo root; historical — this predates the systemd
+migration, and running the current playbook requires the unit file from
+"Why this exists" above):
 
 ```
 docker run -d --name ai-agent --privileged debian:trixie sleep infinity
@@ -215,7 +218,7 @@ all:
       ansible_user: root
 EOF
 
-ansible-playbook -i /tmp/unsloth-test-inventory.yml unsloth_update/main.yml
+ansible-playbook -i /tmp/unsloth-test-inventory.yml playbooks/update_unsloth.yml
 
 docker rm -f ai-agent
 ```
