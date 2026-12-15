@@ -1,6 +1,7 @@
 ---
 - name: Installeer Vector (logverzending naar VictoriaLogs)
   hosts: all
+  ignore_unreachable: true
   become: true
   vars:
     logserver_hostname: "oss01.itty.nl"
@@ -35,7 +36,10 @@
   tasks:
     # --- DEBIAN / UBUNTU SECTIE (De moderne 'signed-by' methode) ---
     - name: Setup Vector Repo op Debian
-      when: ansible_distribution in ("Debian", "Ubuntu")
+      # `is defined`: bij een uit-gezette (powered-off) host zijn de facts niet
+      # verzameld; een undefined ansible_distribution zou de voorwaarde-oplossing
+      # op de controller laten falen (gewone FAILED, niet UNREACHABLE).
+      when: ansible_distribution is defined and ansible_distribution in ("Debian", "Ubuntu")
       block:
         - name: Zorg dat de keyring map bestaat
           ansible.builtin.file:
@@ -120,7 +124,7 @@
         repo_gpgcheck: true
         gpgkey: "{{ vector_gpg_key_url }}"
         enabled: true
-      when: ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
+      when: ansible_distribution is defined and ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
     # --- ALGEMENE INSTALLATIE & CONFIG ---
     - name: Installeer Vector package
@@ -140,6 +144,8 @@
           {{ (docker_socket.stat.exists | bool)
              if vector_docker_enabled | default('auto') == 'auto'
              else (vector_docker_enabled | bool) }}
+      # idem: bij een onbereikbare host is docker_socket.stat niet gezet.
+      when: docker_socket.stat is defined
 
     # --- GROEPEN (expliciete lijst; alleen groepen die bestaan op deze host) ---
     # Per groep afvragen of ze bestaat (getent rc=0 = ja, rc=2 = nee), en daarna
@@ -157,7 +163,9 @@
         name: vector
         groups: "{{ group_checks.results | selectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
         append: true
-      when: (group_checks.results | selectattr('rc', 'equalto', 0) | list) | length > 0
+      # selectattr('rc', 'defined') vangt onbereikbare hosts af: dan hebben de
+      # results geen 'rc' en faalt selectattr('rc', 'equalto', ...) alsnog.
+      when: (group_checks.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list) | length > 0
       notify: Herstart Vector
 
     - name: Plaats Vector configuratie (J2 Template)
