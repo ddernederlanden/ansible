@@ -62,14 +62,14 @@ vars:
     - docker     # /var/log/docker (if present)
 
 tasks:
-  - name: Controleer welke log-groepen bestaan op deze host
+  - name: Check which log groups exist on this host
     ansible.builtin.command: "getent group {{ item }}"
     loop: "{{ vector_log_groups }}"
     register: group_checks
     changed_when: false
     failed_when: false
 
-  - name: Geef Vector leesrechten op de bestaande log-groepen
+  - name: Give Vector read access to the existing log groups
     ansible.builtin.user:
       name: vector
       groups: "{{ group_checks.results | selectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
