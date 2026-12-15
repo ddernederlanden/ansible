@@ -123,7 +123,9 @@
         repo_gpgcheck: true
         gpgkey: "{{ vector_gpg_key_url }}"
         enabled: true
-      when: ansible_distribution is defined and ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
+      when: >-
+        ansible_distribution is defined
+        and ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
     # --- GENERAL INSTALLATION & CONFIG ---
     - name: Install Vector package
