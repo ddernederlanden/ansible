@@ -1,5 +1,5 @@
 ---
-- name: Installeer Vector (logverzending naar VictoriaLogs)
+- name: Install Vector (log shipping to VictoriaLogs)
   hosts: all
   ignore_unreachable: true
   become: true
@@ -34,49 +34,49 @@
 
   tasks:
     # --- DEBIAN / UBUNTU SECTION (the modern 'signed-by' method) ---
-    - name: Setup Vector Repo op Debian
+    - name: Set up Vector repo on Debian
       # `is defined`: on a powered-off host the facts are never gathered;
       # an undefined ansible_distribution would make the conditional fail on
       # the controller (a plain FAILED, not UNREACHABLE).
       when: ansible_distribution is defined and ansible_distribution in ("Debian", "Ubuntu")
       block:
-        - name: Zorg dat de keyring map bestaat
+        - name: Make sure the keyring directory exists
           ansible.builtin.file:
             path: /usr/share/keyrings
             state: directory
             mode: '0755'
 
-        - name: Download Vector GPG sleutel (armored)
+        - name: Download Vector GPG key (armored)
           ansible.builtin.get_url:
             url: "{{ vector_gpg_key_url }}"
             dest: /tmp/vector-packages.asc
             mode: '0644'
           register: vector_key_download
 
-        - name: Verifieer dat de gedownloade sleutel de verwachte Vector-sleutel is
+        - name: Verify the downloaded key is the expected Vector key
           ansible.builtin.command:
             cmd: gpg --show-keys --with-colons /tmp/vector-packages.asc
           register: vector_key_info
           changed_when: false
 
-        - name: Fail als de fingerprint niet matcht (verwachte Vector COSE-sleutel)
+        - name: Fail if the fingerprint does not match (expected Vector COSE key)
           ansible.builtin.assert:
             that: vector_gpg_key_fingerprint in vector_key_info.stdout
             fail_msg: >-
-              Gedownloade sleutel heeft fingerprint {{ vector_gpg_key_fingerprint }}
-              niet; abort om een verkeerde/verouderde sleutel te installeren.
+              Downloaded key does not have fingerprint {{ vector_gpg_key_fingerprint }};
+              aborting to avoid installing a wrong/stale key.
 
         # Deliberately NO `creates:`: on a key rotation or expiry the keyring
         # must be refreshable. De-armor only runs when the download content
         # changed or the keyring is missing (get_url is idempotent via
         # checksum), so a repeated run with an intact, unchanged keyring
         # changes nothing.
-        - name: Check of de keyring bestaat
+        - name: Check whether the keyring exists
           ansible.builtin.stat:
             path: "{{ apt_keyring_path }}"
           register: vector_keyring_stat
 
-        - name: De-armor GPG sleutel naar keyring (ververst bij sleutelwijziging)
+        - name: De-armor GPG key to keyring (refresh on key change)
           ansible.builtin.command:
             cmd: gpg --batch --yes --dearmor -o {{ apt_keyring_path }} /tmp/vector-packages.asc
           when: vector_key_download.changed or not vector_keyring_stat.stat.exists
@@ -86,19 +86,19 @@
         # as the old source file still points at the stale keyring. Remove
         # the stale definition file first (only while it still points at the
         # old path, so later runs stay idempotent).
-        - name: Check of het bronbestand nog naar de verouderde keyring verwijst
+        - name: Check whether the source file still points at the stale keyring
           ansible.builtin.command: grep -qF '{{ legacy_apt_keyring_path }}' /etc/apt/sources.list.d/vector.list
           register: legacy_repo_check
           failed_when: false
           changed_when: false
 
-        - name: Verwijder verouderde Vector repo-definitie
+        - name: Remove stale Vector repo definition
           ansible.builtin.file:
             path: /etc/apt/sources.list.d/vector.list
             state: absent
           when: legacy_repo_check.rc == 0
 
-        - name: Voeg Vector repository toe met signed-by
+        - name: Add Vector repository with signed-by
           ansible.builtin.apt_repository:
             repo: "deb [signed-by={{ apt_keyring_path }}] https://apt.vector.dev stable vector-0"
             state: present
@@ -108,13 +108,13 @@
         # Point the repo at the new keyring FIRST, then clean up the stale
         # keyring: as long as the old source file still points at the old
         # path, that file must not disappear (apt would fail otherwise).
-        - name: Verwijder verouderde Datadog-keyring uit eerdere playbook-runs
+        - name: Remove stale Datadog keyring from earlier playbook runs
           ansible.builtin.file:
             path: "{{ legacy_apt_keyring_path }}"
             state: absent
 
     # --- ALMALINUX / REDHAT SECTION ---
-    - name: Setup Vector Repo op AlmaLinux
+    - name: Set up Vector repo on AlmaLinux
       ansible.builtin.yum_repository:
         name: vector
         description: Vector Repository
@@ -126,18 +126,18 @@
       when: ansible_distribution is defined and ansible_distribution in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
 
     # --- GENERAL INSTALLATION & CONFIG ---
-    - name: Installeer Vector package
+    - name: Install Vector package
       ansible.builtin.package:
         name: vector
         state: present
 
     # --- DOCKER DETECTION (gate for the docker_logs source) ---
-    - name: Detecteer Docker daemon socket
+    - name: Detect Docker daemon socket
       ansible.builtin.stat:
         path: /var/run/docker.sock
       register: docker_socket
 
-    - name: Bepaal of de docker_logs source enabled wordt
+    - name: Determine whether the docker_logs source is enabled
       ansible.builtin.set_fact:
         vector_docker_enabled: >-
           {{ (docker_socket.stat.exists | bool)
@@ -150,14 +150,14 @@
     # Ask per group whether it exists (getent rc=0 = yes, rc=2 = no), then add
     # only the existing groups. The list stays explicit in the code while
     # missing groups do not cause an error.
-    - name: Controleer welke log-groepen bestaan op deze host
+    - name: Check which log groups exist on this host
       ansible.builtin.command: "getent group {{ item }}"
       loop: "{{ vector_log_groups }}"
       register: group_checks
       changed_when: false
       failed_when: false
 
-    - name: Geef Vector leesrechten op de bestaande log-groepen
+    - name: Give Vector read access to the existing log groups
       ansible.builtin.user:
         name: vector
         groups: "{{ group_checks.results | selectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
@@ -165,9 +165,9 @@
       # selectattr('rc', 'defined') catches unreachable hosts: their results
       # have no 'rc' and selectattr('rc', 'equalto', ...) would fail anyway.
       when: (group_checks.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list) | length > 0
-      notify: Herstart Vector
+      notify: Restart Vector
 
-    - name: Plaats Vector configuratie (J2 Template)
+    - name: Deploy Vector configuration (J2 template)
       ansible.builtin.template:
         src: templates/vector.yaml.j2
         dest: /etc/vector/vector.yaml
@@ -176,23 +176,23 @@
         mode: '0644'
       vars:
         is_logserver: "{{ inventory_hostname == logserver_hostname }}"
-      notify: Herstart Vector
+      notify: Restart Vector
 
     # --- VALIDATION (catch config/VRL errors before the restart) ---
-    - name: Valideer Vector configuratie
+    - name: Validate Vector configuration
       ansible.builtin.command: "vector validate --no-environment /etc/vector/vector.yaml"
       register: vector_validate
       changed_when: false
       failed_when: vector_validate.rc != 0
 
-    - name: Activeer Vector service
+    - name: Enable Vector service
       ansible.builtin.systemd:
         name: vector
         enabled: true
         state: started
 
   handlers:
-    - name: Herstart Vector
+    - name: Restart Vector
       ansible.builtin.systemd:
         name: vector
         state: restarted
