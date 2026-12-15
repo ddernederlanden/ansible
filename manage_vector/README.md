@@ -1,23 +1,23 @@
 # manage_vector
 
-Installeert en configureert [Vector](https://vector.dev) op alle homelab-hosts
-(stuur logbestanden/journald/docker-logs naar VictoriaLogs op `oss01.itty.nl`).
+Installs and configures [Vector](https://vector.dev) on all homelab hosts
+(forwards log files/journald/docker logs to VictoriaLogs on `oss01.itty.nl`).
 
-## GPG-sleutel van de Vector-repo (fix, dec 2026)
+## GPG key of the Vector repo (fix, Dec 2026)
 
-`apt.vector.dev` is vanaf okt 2026 niet langer signaturen met de Datadog-
-sleutels maar met de eigen **"Vector Package Signing (COSE)"**-sleutel
-(fingerprint `FBC83025C7F26E39DBCCDCD9ED518768DAA61968`, signing keyid
-`3C9F4A9B1ACBAD72`, geldig tot 2031; zie https://setup.vector.dev).
+Since Oct 2026 `apt.vector.dev` no longer signs with the Datadog keys but
+with its own **"Vector Package Signing (COSE)"** key (fingerprint
+`FBC83025C7F26E39DBCCDCD9ED518768DAA61968`, signing keyid `3C9F4A9B1ACBAD72`,
+valid until 2031; see https://setup.vector.dev).
 
-De playbook gebruikte eerder:
+The playbook previously used:
 
-1. de **Datadog**-sleutel-URLs (`keys.datadoghq.com/DATADOG_*`) — per ongeluk
-   overgenomen van een Datadog-repo-playbook; en
-2. `creates:` op de dearmor-taak, waardoor de keyring **nooit** ververst
-   werd.
+1. the **Datadog** key URLs (`keys.datadoghq.com/DATADOG_*`) — picked up by
+   mistake from a Datadog-repo playbook; and
+2. `creates:` on the de-armor task, which meant the keyring was **never**
+   refreshed.
 
-Gevolg op de hosts:
+Result on the hosts:
 
 ```
 Err:6 https://apt.vector.dev stable InRelease
@@ -27,35 +27,35 @@ Err:6 https://apt.vector.dev stable InRelease
 Error: The repository 'https://apt.vector.dev stable InRelease' is no longer signed.
 ```
 
-De fix:
+The fix:
 
-- downloads de Vector COSE-sleutel van
-  `https://install.datadoghq.com/vector/keys/vector-packages.asc` en
-  **verifieert de fingerprint** vóór installatie (abort bij afwijking);
-- dearmor draait opnieuw zodra de sleutel inhoudelijk wijzigt of de keyring
-  ontbreekt (geen `creates:` meer) — rotaties/verloop genezen zichzelf;
-- verwijdert eerst het verouderde `vector.list`-definitiebestand (alleen als
-  het nog naar het oude keyring-pad verwijst — `apt_repository` voegt
-  anders een conflicterende Signed-By-regel toe), dan de verouderde
-  Datadog-keyring (`datadog-archive-keyring.gpg`);
-- yum/RHEL-sectie gebruikt dezelfde Vector-sleutel-URL.
+- downloads the Vector COSE key from
+  `https://install.datadoghq.com/vector/keys/vector-packages.asc` and
+  **verifies the fingerprint** before installing (aborts on mismatch);
+- de-armor runs again as soon as the key content changes or the keyring is
+  missing (no more `creates:`) — rotations/expiry heal themselves;
+- removes the stale `vector.list` definition file first (only while it still
+  points at the old keyring path — `apt_repository` would otherwise append a
+  conflicting Signed-By line), then the stale Datadog keyring
+  (`datadog-archive-keyring.gpg`);
+- the yum/RHEL section uses the same Vector key URL.
 
-Na een playbook-run is `apt update` weer schoon en blijft de playbook
-idempotent (`changed=0` bij herhaalde runs).
+After a playbook run `apt update` is clean again and the playbook stays
+idempotent (`changed=0` on repeated runs).
 
-## Getest (docker)
+## Tested (docker)
 
-2026-12-14: end-to-end in een `debian:trixie`-dockercontainer met systemd
-(PID 1), connection-plugin `community.docker.docker`:
+2026-12-14: end-to-end in a `debian:trixie` docker container with systemd
+(PID 1), connection plugin `community.docker.docker`:
 
 | # | Scenario | Result |
 | --- | --- | --- |
-| 1 | Gebroken staat nagebootst: oude Datadog-keyring + oud `vector.list`-pad; `apt update` faalt met precies dezelfde "Missing key E49714E41E4A57313AACFC333C9F4A9B1ACBAD72"-fout als op de echte hosts | playbook-run herstelpt: nieuwe keyring + fingerprint-verificatie, oud definitiebestand vervangen, `apt update` = `Hit`, vector 0.63.0 geïnstalleerd, config gevalideerd, service `active` |
-| 2 | Tweede run (idempotentie) | `changed=0` |
-| 3 | Keyring handmatig verwijderd (simuleert veroudering/corruptie) | dearmor draait opnieuw via de stat-guard, run slaagt weer |
+| 1 | Reproduced the broken state: old Datadog keyring + old `vector.list` path; `apt update` fails with exactly the same "Missing key E49714E41E4A57313AACFC333C9F4A9B1ACBAD72" error as on the real hosts | playbook run repairs it: new keyring + fingerprint verification, old definition file replaced, `apt update` = `Hit`, vector 0.63.0 installed, config validated, service `active` |
+| 2 | Second run (idempotency) | `changed=0` |
+| 3 | Keyring removed by hand (simulates expiry/corruption) | de-armor runs again via the stat guard, run succeeds again |
 
-Reproduceren (vanuit de repo-root; de `docker`-pythonlibrary op de
-controller is vereist voor de connection-plugin):
+Reproducing (from the repo root; the `docker` python library on the
+controller is required for the connection plugin):
 
 ```
 docker build -t vector-test-img -f - . <<'EOF'
@@ -72,7 +72,7 @@ docker run -d --name vector-test --privileged --cgroupns=host \
   -e container=docker vector-test-img
 sleep 8
 
-# gebroken output-staat nabootsen (oud Datadog-pad)
+# reproduce the broken output state (old Datadog path)
 docker exec vector-test bash -c '
   curl -s https://keys.datadoghq.com/DATADOG_APT_KEY_CURRENT.public -o /tmp/dd.pub
   gpg --batch --yes --dearmor -o /usr/share/keyrings/datadog-archive-keyring.gpg /tmp/dd.pub
@@ -93,8 +93,7 @@ ansible-playbook -i /tmp/vector-test-inventory.yml manage_vector/main.yml
 docker rm -f vector-test
 ```
 
-Let op: `--cgroupns=private` laat systemd in deze Debian-image niet starten
-(exit 255); `--cgroupns=host` werkt wel. `python3-apt` moet in de container
-geïnstalleerd zijn zoals op de echte hosts — anders faalt de
-auto-install-poging van `apt_repository` alsnog op de kapotte repo (chicken-
-and-egg).
+Note: `--cgroupns=private` prevents systemd from starting in this Debian
+image (exit 255); `--cgroupns=host` works. `python3-apt` must be installed
+in the container as on the real hosts — otherwise the auto-install attempt
+of `apt_repository` still fails on the broken repo (chicken-and-egg).

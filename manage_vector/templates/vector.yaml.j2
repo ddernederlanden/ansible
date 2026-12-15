@@ -144,7 +144,7 @@ transforms:
       # "(*system*) RELOAD (/etc/crontab)" or "(CRON) INFO (Running @reboot
       # jobs)". The full text stays in .message; the labels below just make
       # it searchable (cron_user, cron_action, cron_detail).
-      # journald levert SYSLOG_IDENTIFIER="CRON" (hoofdletters); downcase voor robuustheid
+      # journald delivers SYSLOG_IDENTIFIER="CRON" (uppercase); downcase for robustness
       if downcase(string(.SYSLOG_IDENTIFIER) ?? "") == "cron" {
         cron = parse_regex(string(.message) ?? "", r'^[(](?P<user>[^)]+)[)]\s+(?P<action>[A-Za-z]+)(?:\s+[(](?P<detail>.*)[)])?\s*$') ?? null
         if cron != null {
