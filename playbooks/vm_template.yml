@@ -1,0 +1,8 @@
+---
+- name: Create Proxmox VM templates from cloud images
+  hosts: localhost
+  become: true
+  vars_files:
+    - vars/vars_priv.yml
+  roles:
+    - vm_template

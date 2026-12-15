@@ -1,0 +1,92 @@
+---
+# Python deps for the community.proxmox modules, installed on the
+# controller (all proxmox_kvm tasks delegate to localhost).
+- name: Make sure requirements are met
+  ansible.builtin.apt:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - python3-apt
+    - python3-pip
+    - python3-proxmoxer
+  delegate_to: localhost
+
+- name: Remove existing cloud image
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ vm_template_prox_ip }}"
+    api_user: "{{ vm_template_api_username }}"
+    # api_password: '{{ api_passwd }}'
+    api_token_id: "{{ vm_template_api_token_id }}"
+    api_token_secret: "{{ vm_template_api_token_secret }}"
+    vmid: "{{ item.vm_id }}"
+    state: absent
+  loop: "{{ vm_template_template_defs }}"
+  delegate_to: localhost
+  become: false
+
+- name: Pack up local public keys into one file
+  delegate_to: localhost
+  ansible.builtin.assemble:
+    src: "{{ vm_template_public_keys }}"
+    dest: "/tmp/ssh_keys_file"
+    mode: '0644'
+  become: false
+
+- name: Download cloud images to storage
+  ansible.builtin.get_url:
+    url: "{{ item.img_source_url }}"
+    dest: "{{ item.img_target_path }}"
+    force: true
+    mode: '0777'
+  loop: "{{ vm_template_template_defs }}"
+
+- name: Create new VM template from cloud-init image
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ vm_template_prox_ip }}"
+    node: "{{ vm_template_prox_host }}"
+    api_user: "{{ vm_template_api_username }}"
+    # api_password: '{{ api_passwd }}'
+    api_token_id: "{{ vm_template_api_token_id }}"
+    api_token_secret: "{{ vm_template_api_token_secret }}"
+    name: "{{ item.template_name }}"
+    vmid: "{{ item.vm_id }}"
+    bios: "{{ vm_template_vm_bios }}"
+    cpu: "{{ vm_template_vm_cpu }}"
+    boot: 'order=scsi0'
+    cores: "{{ vm_template_vm_cores }}"
+    machine: "{{ vm_template_vm_machine }}"
+    memory: "{{ vm_template_vm_mem }}"
+    ostype: "{{ item.image_ostype }}"
+    onboot: true
+    agent: true
+    # ciuser: "{{ item.ci_user }}"
+    # cipassword: "{{ item.ci_password }}"
+    sshkeys: "{{ lookup('ansible.builtin.file', '/tmp/ssh_keys_file') }}"
+    scsihw: 'virtio-scsi-single'
+    scsi:
+      scsi0: "{{ vm_template_vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_import_path }},format=qcow2"
+      scsi1: "{{ vm_template_vm_storage_location }}:cloudinit,format=qcow2"
+    efidisk0:
+      storage: "{{ vm_template_vm_storage_location }}"
+      format: qcow2
+      efitype: 4m
+      pre_enrolled_keys: 0
+    net:
+      net0: 'virtio,bridge=vmbr0'
+    template: true
+  loop: "{{ vm_template_template_defs }}"
+  delegate_to: localhost
+  become: false
+
+- name: Remove img after use
+  ansible.builtin.file:
+    path: "{{ item.img_target_path }}"
+    state: absent
+  loop: "{{ vm_template_template_defs }}"
+
+- name: Remove assembled pubkeys after use
+  ansible.builtin.file:
+    path: "/tmp/ssh_keys_file"
+    state: absent
+  delegate_to: localhost
+  become: false

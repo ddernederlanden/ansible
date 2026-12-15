@@ -12,3 +12,4 @@ rules:
 ignore: |
   .render_tmp/
   .ansible/
+  playbooks/vars/
