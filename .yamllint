@@ -1,0 +1,14 @@
+---
+extends: default
+
+# 150: the vm_template cloud-image URLs do not fit shorter limits.
+rules:
+  line-length:
+    max: 150
+    level: warning
+  truthy:
+    allowed-values: ['true', 'false']
+
+ignore: |
+  .render_tmp/
+  .ansible/

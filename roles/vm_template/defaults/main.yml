@@ -1,0 +1,70 @@
+---
+# Proxmox API target and node. Credentials are not role vars: the tasks
+# read them from the same PROXMOX_* env vars the dynamic inventory plugin
+# uses (PROXMOX_USER plus PROXMOX_TOKEN_ID/PROXMOX_TOKEN_SECRET, or
+# PROXMOX_PASSWORD).
+# PVE API endpoint — same as the dynamic inventory url (port 8006).
+vm_template_prox_ip: zeus.vanderhoevenlaan.nl
+vm_template_prox_host: nodename
+
+# Host the cloud images are downloaded to and cleaned up from: the Proxmox
+# host itself (the templates import the images from its directory storage).
+# Must be a host in the inventory you run with (e.g. zeus); the controller
+# needs (root) SSH access to it.
+vm_template_download_host: zeus
+
+vm_template_vm_cores: 2
+vm_template_vm_mem: 2048
+vm_template_vm_cpu: x86-64-v2
+vm_template_vm_bios: ovmf
+vm_template_vm_machine: q35
+vm_template_vm_storage_location: ssd
+
+vm_template_public_keys: "/folder/with/public_keys/"
+
+# make sure /hdd/proxmox/images/0 exists, otherwise create a 0 folder in the directory based storage you use.
+vm_template_template_defs:
+  - vm_id: 9020
+    template_name: "cloudimage-debian11"
+    img_source_url: "https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-11-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-11-genericcloud-amd64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26
+
+  - vm_id: 9021
+    template_name: "cloudimage-debian12"
+    img_source_url: "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-12-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-12-genericcloud-amd64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26
+
+  - vm_id: 9022
+    template_name: "cloudimage-debian13"
+    img_source_url: "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/debian-13-genericcloud-amd64.qcow2"
+    img_import_path: "hdd:0/debian-13-genericcloud-amd64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26
+
+  - vm_id: 9030
+    template_name: "cloudimage-almalinux8"
+    img_source_url: "https://repo.almalinux.org/almalinux/8/cloud/x86_64/images/AlmaLinux-8-GenericCloud-UEFI-latest.x86_64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/AlmaLinux-8-GenericCloud-UEFI-latest.x86_64.qcow2"
+    img_import_path: "hdd:0/AlmaLinux-8-GenericCloud-UEFI-latest.x86_64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26
+
+  - vm_id: 9031
+    template_name: "cloudimage-almalinux9"
+    img_source_url: "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+    img_target_path: "/hdd/proxmox/images/0/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+    img_import_path: "hdd:0/AlmaLinux-9-GenericCloud-latest.x86_64.qcow2"
+    ci_user: null
+    ci_password: null
+    image_ostype: l26

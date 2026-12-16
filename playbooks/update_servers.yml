@@ -1,0 +1,6 @@
+---
+- name: Update all servers (packages + conditional reboot)
+  hosts: all
+  become: true
+  roles:
+    - update_servers

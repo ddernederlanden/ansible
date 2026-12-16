@@ -1,0 +1,63 @@
+---
+- name: Upgrade all apt packages
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    force_apt_get: true
+  when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+
+# After a dist-upgrade, orphaned dependencies and obsolete kernels pile up
+# and slowly eat the root filesystem -- this is what filled / on filesrv.
+# autoremove drops the unneeded packages (the running and newest kernel are
+# kept), clean flushes the downloaded .deb cache. Both are safe to run on
+# every host on every update: autoremove is idempotent (ok when nothing is
+# left to remove), and clean is a harmless flush of the package cache.
+- name: Remove unneeded packages and obsolete kernels (apt autoremove)
+  ansible.builtin.apt:
+    autoremove: true
+  when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+
+- name: Clear the apt package cache (apt clean)
+  ansible.builtin.apt:
+    clean: true
+  when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+
+- name: Upgrade all dnf packages on RHEL  # noqa: package-latest (this playbook's purpose is latest)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+  when: ansible_facts['distribution'] in ("CentOS", "RHEL", "AlmaLinux", "CloudLinux", "Rocky")
+
+- name: Check if a reboot is needed for Debian and Ubuntu boxes
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+    get_checksum: false
+  register: update_servers_reboot_required_file
+  when: ansible_facts['distribution'] in ("Debian", "Ubuntu")
+
+- name: Reboot the Debian or Ubuntu server
+  ansible.builtin.reboot:
+    msg: "Reboot initiated by Ansible due to kernel updates"
+    connect_timeout: 5
+    reboot_timeout: 300
+    pre_reboot_delay: 0
+    post_reboot_delay: 30
+    test_command: uptime
+  when:
+    - ansible_facts['distribution'] in ("Debian", "Ubuntu")
+    - update_servers_reboot_required_file.stat.exists
+    - inventory_hostname not in update_servers_no_reboot_hosts
+
+- name: Schedule a reboot for the excluded host
+  # oss01 is excluded from the immediate reboot above because it is the host
+  # running this playbook. Schedule the reboot instead, so it fires after the
+  # playbook run has finished. The zabbix-server (and everything else) comes
+  # up at boot as usual.
+  ansible.builtin.shell:
+    cmd: 'shutdown -r +30 "Reboot initiated by Ansible due to kernel updates (scheduled +30 min)"'
+    executable: /bin/sh
+  changed_when: true
+  when:
+    - ansible_facts['distribution'] in ("Debian", "Ubuntu")
+    - update_servers_reboot_required_file.stat.exists
+    - inventory_hostname in update_servers_no_reboot_hosts
