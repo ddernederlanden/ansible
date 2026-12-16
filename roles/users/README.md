@@ -49,22 +49,30 @@ not the repo root.
 
 ## Human users: self-service password (`first_login_passwd`)
 
-A locked account cannot set its own password (`passwd` demands the old one),
-so automation must not be in the password business either. Flagged users get:
+Automation must not handle passwords, and a locked account cannot set its own
+password (`passwd` demands the old one). Flagged users therefore get an
+**empty password field** (state NP, not locked) plus `update_password:
+on_create`, so reruns never reset a password the user has set. Both are
+applied automatically for flagged users (an entry may still override them
+with an explicit `password` / `update_password`).
 
-- A narrow sudoers rule (`/etc/sudoers.d/users-passwd-<name>`): only
-  `<name> ALL=(root) NOPASSWD: /usr/bin/passwd <name>`. Verified: it cannot
-  be broadened to `sudo passwd root` (that stays rejected).
-- A login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the
-  password is unset (L/NP), an interactive login prints a hint and runs
-  `sudo passwd <name>` (root needs no old password). Silent once set. Only
-  interactive login shells trigger it; non-interactive shells (ansible) do
-  not read profile.d.
+- Login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the state
+  is L/NP, an interactive login prints a hint and runs plain `passwd` as the
+  user. With an empty hash PAM asks for no current password, so the user sets
+  their own password (state NP → P) and automation never sees it. Silent
+  once set. Only interactive login shells trigger it; non-interactive shells
+  (ansible) do not read profile.d.
+- No sudoers rule: sudo comes only from `groups: [sudo]`, so it requires the
+  password the user set. There is no NOPASSWD bypass: a stolen SSH key alone
+  does not yield root (key login with an empty hash works, but sudo needs the
+  password).
+- sshd: keep `PermitEmptyPasswords no` (the default), which blocks empty-
+  password SSH login. Verified in docker: key login works with an empty hash;
+  empty or arbitrary passwords are denied; the correct password works after
+  setup. The empty-hash window is console-only (pam), never SSH.
 
-Flow: first login with the SSH key → hook prompts → the user sets their own
-password (automation never sees it) → sudo group works with that password.
-The narrow rule stays afterwards; it is harmless (only that user's own
-password can be changed through it).
+Flow: first login with the SSH key → hook prompts → user sets their own
+password → sudo group works with that password.
 
 ## Source IP restriction
 

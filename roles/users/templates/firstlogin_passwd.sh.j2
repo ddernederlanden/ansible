@@ -3,5 +3,5 @@
 # in interactive login shells.
 if passwd -S "$(id -un)" 2>/dev/null | awk '{exit ($2 == "L" || $2 == "NP") ? 0 : 1}'; then
     echo "First login: set your own password (needed for sudo)."
-    sudo passwd {{ entry.name }}
+    passwd
 fi

@@ -40,6 +40,8 @@
     groups: "{{ entry.groups | default(omit) }}"
     remove: "{{ users_remove_home_on_delete }}"
     comment: "{{ entry.comment | default(omit) }}"
+    password: "{{ entry.password | default('' if entry.first_login_passwd | default(false) else omit) }}"
+    update_password: "{{ entry.update_password | default('on_create' if entry.first_login_passwd | default(false) else omit) }}"
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
@@ -94,32 +96,6 @@
     path: "/etc/sudoers.d/{{ entry.name }}"
     state: absent
   when: not (entry.state | default('present') == 'present' and entry.sudo | default(false))
-  loop: "{{ users_effective }}"
-  loop_control:
-    loop_var: entry
-    label: "{{ entry.name }}"
-
-- name: Manage the narrow passwd rule for flagged users
-  ansible.builtin.template:
-    src: sudoers_passwd.j2
-    dest: "/etc/sudoers.d/users-passwd-{{ entry.name }}"
-    owner: root
-    group: root
-    mode: "0440"
-    validate: "visudo -cf %s"
-  when:
-    - entry.state | default('present') == 'present'
-    - entry.first_login_passwd | default(false)
-  loop: "{{ users_effective }}"
-  loop_control:
-    loop_var: entry
-    label: "{{ entry.name }}"
-
-- name: Remove the narrow passwd rule when no longer flagged
-  ansible.builtin.file:
-    path: "/etc/sudoers.d/users-passwd-{{ entry.name }}"
-    state: absent
-  when: not (entry.state | default('present') == 'present' and entry.first_login_passwd | default(false))
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
