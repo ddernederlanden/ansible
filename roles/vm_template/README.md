@@ -6,7 +6,7 @@ downloaded files afterwards.
 
 Runs from the controller (`hosts: localhost`): the Proxmox API calls happen
 on the machine running the playbook, and the cloud images are downloaded to
-(and cleaned up from) `vm_template_download_host` — the Proxmox host itself,
+(and cleaned up from) `vm_template_download_host`, the Proxmox host itself,
 since the templates import the images from its directory storage. The
 controller therefore needs (root) SSH access to that host, which must be
 present in the inventory you run with.
@@ -15,7 +15,7 @@ present in the inventory you run with.
 
 - `community.proxmox` collection (see `requirements.yml`).
 - Python deps on the controller: the role installs `python3-venv` via apt
-  and `proxmoxer>=2.3` in a virtualenv (`vm_template_venv_path`) —
+  and `proxmoxer>=2.3` in a virtualenv (`vm_template_venv_path`).
   community.proxmox 2.x needs it; Debian's apt is older and PEP 668
   forbids system-wide pip installs.
 - Proxmox credentials from the environment, exactly like the dynamic

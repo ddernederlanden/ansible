@@ -1,0 +1,5 @@
+# Managed by Ansible (roles/users). Host-local edits are overwritten.
+{% set keys = [entry.ssh_keys] if entry.ssh_keys is string else entry.ssh_keys -%}
+{% for key in keys -%}
+{{ key | trim }}
+{% endfor -%}

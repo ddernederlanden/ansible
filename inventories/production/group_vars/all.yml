@@ -1,2 +1,16 @@
 ---
 ansible_user: root
+
+# Desired users on every host; merged with any users_accounts from
+# group_vars/<group>.yml or host_vars/<host>.yml (keyed by name).
+# Key lookups resolve relative to the playbook directory, hence
+# playbook_dir/../public_keys.
+users_accounts_base:
+  - name: ansible
+    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
+    sudo: true
+    state: present
+  - name: david
+    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
+    sudo: true
+    state: present

@@ -1,0 +1,100 @@
+---
+- name: Merge the base and scoped user lists (keyed by name; more specific wins)
+  ansible.builtin.set_fact:
+    users_effective: >-
+      {%- set merged = {} -%}
+      {%- for entry in users_accounts_base + users_accounts -%}
+      {%- set _ = merged.update({entry.name: entry}) -%}
+      {%- endfor -%}
+      {{ merged.values() | list }}
+
+- name: Build the protected list (root plus the connection user)
+  ansible.builtin.set_fact:
+    users_protected_effective: >-
+      {{ (users_protected + ['root', ansible_user | default('', true)])
+        | unique | reject('equalto', '') | list }}
+
+- name: Refuse to remove or key-wipe protected users
+  ansible.builtin.assert:
+    that:
+      - not (entry.name in users_protected_effective
+              and entry.state | default('present') == 'absent')
+      - not (entry.name in users_protected_effective
+              and entry.ssh_keys is defined
+              and (entry.ssh_keys | length) == 0)
+    fail_msg: >-
+      User {{ entry.name }} is protected (root or the connection user);
+      refusing to remove it or wipe its keys.
+    quiet: true
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Ensure declared users (create or remove per declared state)
+  ansible.builtin.user:
+    name: "{{ entry.name }}"
+    state: "{{ entry.state | default('present') }}"
+    shell: "{{ entry.shell | default(users_shell_default) }}"
+    home: "{{ entry.home | default(omit) }}"
+    groups: "{{ entry.groups | default(omit) }}"
+    remove: "{{ users_remove_home_on_delete }}"
+    comment: "{{ entry.comment | default(omit) }}"
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Ensure the .ssh directory for present users
+  ansible.builtin.file:
+    path: "{{ entry.home | default(users_home_base ~ '/' ~ entry.name) }}/.ssh"
+    state: directory
+    owner: "{{ entry.name }}"
+    group: "{{ entry.group | default(entry.name) }}"
+    mode: "0700"
+  when: entry.state | default('present') == 'present'
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Render authorized_keys from the declared key list (whole file)
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "{{ entry.home | default(users_home_base ~ '/' ~ entry.name) }}/.ssh/authorized_keys"
+    owner: "{{ entry.name }}"
+    group: "{{ entry.group | default(entry.name) }}"
+    mode: "0600"
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.ssh_keys is defined
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Manage the sudoers drop-in for users declaring sudo
+  ansible.builtin.template:
+    src: sudoers_user.j2
+    dest: "/etc/sudoers.d/{{ entry.name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.sudo | default(false)
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Remove the sudoers drop-in when sudo is no longer declared
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/{{ entry.name }}"
+    state: absent
+  when: not (entry.state | default('present') == 'present' and entry.sudo | default(false))
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"

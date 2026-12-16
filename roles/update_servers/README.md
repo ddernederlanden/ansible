@@ -1,7 +1,7 @@
 # update_servers
 
 Playbook that applies OS package updates across the fleet, reboots when needed,
-and — as of the `feat/apt-cleanup` change — cleans up after the upgrade so the
+and, as of the `feat/apt-cleanup` change, cleans up after the upgrade so the
 root filesystem does not slowly fill up.
 
 ## What it does
@@ -21,10 +21,10 @@ For every host in the inventory:
 
 `apt upgrade=dist` installs new packages but leaves behind:
 
-- **orphaned dependencies** — packages that were auto-installed to satisfy a
+- **orphaned dependencies**: packages that were auto-installed to satisfy a
   dependency of something that was later removed or upgraded; they are never
   dropped automatically, and
-- **old kernels** — every kernel upgrade keeps the previous one around.
+- **old kernels**: every kernel upgrade keeps the previous one around.
 
 On `filesrv` these had silently filled `/` (Zabbix was firing
 `/: Disk space is critically low`). Running `apt autoremove` (drops orphans and
@@ -35,13 +35,13 @@ the upgrade keeps that from happening again.
 Notes:
 
 - Both new tasks are gated to Debian/Ubuntu. There is no dnf equivalent here
-  yet — the RHEL path still only runs `dnf ... state=latest`. If RHEL hosts need
+  yet; the RHEL path still only runs `dnf ... state=latest`. If RHEL hosts need
   it, add `dnf clean all` / `dnf autoremove` later.
 - `autoremove` is **idempotent**: it reports `ok` (not `changed`) once there is
   nothing left to remove.
 - `apt clean` reports `changed` on *every* run even when the cache is already
-  empty (apt-module behaviour). That is harmless — flushing an empty cache is a
-  no-op — but expect a persistent `changed=1` from this task; it does not mean
+  empty (apt-module behaviour). That is harmless (flushing an empty cache is a
+  no-op), but expect a persistent `changed=1` from this task; it does not mean
   something was actually removed.
 - On Debian trixie and newer `APT::Keep-Downloaded-Packages` defaults to `0`, so
   the `.deb` cache is already flushed after installs; `clean` mainly helps on
@@ -59,7 +59,7 @@ rebooted mid-run (its reboot is scheduled +30 min instead).
 
 ## Tested
 
-### 2026-12-14 — docker end-to-end
+### 2026-12-14: docker end-to-end
 
 Run against a `debian:trixie` docker container (connection plugin
 `community.docker.docker`, host `apt-test`). The container was prepared with the
@@ -72,8 +72,8 @@ because trixie auto-cleans the cache otherwise).
 | Task | Run 1 | Run 2 (idempotency) |
 | --- | --- | --- |
 | Upgrade all apt packages | ok (already current) | ok |
-| Remove unneeded packages and obsolete kernels (apt autoremove) | **changed** — removed the 2 orphans | **ok** — nothing left to remove |
-| Clear the apt package cache (apt clean) | **changed** — emptied the cache | changed (reports changed even when empty; harmless) |
+| Remove unneeded packages and obsolete kernels (apt autoremove) | **changed**: removed the 2 orphans | **ok**: nothing left to remove |
+| Clear the apt package cache (apt clean) | **changed**: emptied the cache | changed (reports changed even when empty; harmless) |
 | Upgrade all dnf packages on RHEL | skipped (not RHEL) | skipped |
 | Check if a reboot is needed for Debian and Ubuntu boxes | ok | ok |
 | Reboot the Debian or Ubuntu server | **skipped** (no `/var/run/reboot-required`) | skipped |
@@ -81,11 +81,11 @@ because trixie auto-cleans the cache otherwise).
 
 Verified inside the container after run 1:
 
-- `libpcap0.8t64` and `libdbus-1-3` are gone (`dpkg -l` shows neither) —
+- `libpcap0.8t64` and `libdbus-1-3` are gone (`dpkg -l` shows neither);
   autoremove did its job.
-- `/var/cache/apt/archives` holds 0 `.deb` files — clean did its job.
+- `/var/cache/apt/archives` holds 0 `.deb` files; clean did its job.
 - `PLAY RECAP`: run 1 `ok=5 changed=2 failed=0 skipped=3`; run 2
-  `ok=5 changed=1 failed=0 skipped=3` — the only remaining `changed` is the
+  `ok=5 changed=1 failed=0 skipped=3`; the only remaining `changed` is the
   apt-clean quirk noted above, and autoremove correctly dropped to `ok`.
 
 Reproducing (from the repo root):
@@ -121,5 +121,5 @@ docker rm -f apt-test
 
 Container caveats: `Keep-Downloaded-Packages` defaults to `0` on trixie, so the
 cache is filled with `apt-get -d install` (download-only) to give `clean`
-something to do — on older targets the cache fills naturally during installs.
+something to do; on older targets the cache fills naturally during installs.
 No systemd and no `--privileged` are needed; the cleanup tasks only use apt.

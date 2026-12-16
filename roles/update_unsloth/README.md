@@ -30,7 +30,7 @@ WantedBy=multi-user.target
 ```
 
 It is `systemctl enable`d, so it starts at boot and survives logouts and SSH
-drops. The service file is maintained by hand, not by this playbook — create it
+drops. The service file is maintained by hand, not by this playbook; create it
 once before the first run.
 
 The official installer (`curl -fsSL https://unsloth.ai/install.sh | sh`)
@@ -46,7 +46,7 @@ The previous design started studio in a detached `screen -dmS` session from
 inside the Ansible/SSH session. That session lives in its own systemd user
 scope (`session-N.scope`) with `KillMode=control-group`, so when the SSH
 session tears down (logout or disconnect) systemd kills every process in the
-scope — studio included — no matter which user owns it. With no lingering
+scope (studio included), no matter which user owns it. With no lingering
 enabled for `ai-agent`, nothing kept studio alive afterwards, yet the play
 still reported success because it never checked that studio was really running.
 Running under `system.slice/unsloth-studio.service` removes both problems, and
@@ -145,19 +145,19 @@ before any `become_user` task). If you run into this with an older checkout,
 run `sudo apt-get install -y acl` on the target once.
 
 Note: the docker test below connected as root, where the `chown` fallback
-succeeds and the bug never triggers — which is why it went unnoticed until
+succeeds and the bug never triggers, which is why it went unnoticed until
 the first real run from Semaphore with the `debian` connection user.
 
 ### `Failed to restart unsloth-studio.service: Unit unsloth-studio.service not found`
 
 The playbook does not create the service. `/etc/systemd/system/unsloth-studio.service`
-must exist and be `systemctl enable`d before the first run — see the unit file
+must exist and be `systemctl enable`d before the first run; see the unit file
 under "Why this exists" above. If you named the unit differently, override
 `update_unsloth_service` to match.
 
 ## Tested
 
-### 2026-12-11 — systemd migration (real host)
+### 2026-12-11: systemd migration (real host)
 
 Validated the new restart/verify tasks against the real `ai-agent` host:
 
@@ -166,7 +166,7 @@ Validated the new restart/verify tasks against the real `ai-agent` host:
   no version change the restart task is correctly **skipped** (a healthy studio
   is never interrupted).
 - The health check passes when studio answers `/api/health` (200) and **fails
-  the play** (exit 2) against a dead endpoint — the regression behind the
+  the play** (exit 2) against a dead endpoint, the regression behind the
   original "green play, dead studio" incident.
 - Studio runs in `system.slice/unsloth-studio.service`, not a session scope, so
   it survives SSH/session teardown.
@@ -174,7 +174,7 @@ Validated the new restart/verify tasks against the real `ai-agent` host:
 `systemctl restart` and `become: true` need root; they run on the real Semaphore
 execution (the only connection user with sudo).
 
-### 2026-12-09 — docker end-to-end (pre-migration, screen-based)
+### 2026-12-09: docker end-to-end (pre-migration, screen-based)
 
 2026-12-09, end-to-end against a `debian:trixie` docker container
 (connection plugin `community.docker.docker`, host pattern `ai-agent`,
@@ -183,7 +183,7 @@ real host):
 
 | # | Scenario | Result |
 | --- | --- | --- |
-| 1 | First run, nothing installed yet | installer ran fully non-interactive; it exits 1 in the container only because the CUDA llama.cpp prebuild cannot run without NVIDIA driver libs (container artifact — the real host has them). Playbook aborted at the installer task without touching any session, which is the correct behavior on a failed update. |
+| 1 | First run, nothing installed yet | installer ran fully non-interactive; it exits 1 in the container only because the CUDA llama.cpp prebuild cannot run without NVIDIA driver libs (container artifact; the real host has them). Playbook aborted at the installer task without touching any session, which is the correct behavior on a failed update. |
 | 2 | Re-run after installing cmake/git/build-essential (installer exits 0, source-builds llama.cpp) | IPv6 already disabled -> task skipped; version unchanged; no session -> one started; studio healthy on :8888 |
 | 3 | Re-run with session running, version unchanged | nothing restarted (studio PID identical); stop/wait/start all skipped |
 | 4 | `-e unsloth_force_restart=true` | old session stopped, new one started (new PID), studio healthy |
@@ -198,9 +198,9 @@ Also verified:
 - The started session runs the exact crontab command plus an explicit `HOME`
   export, and registers in `/run/screen/S-ai-agent`.
 
-Reproducing (from the repo root; historical — this predates the systemd
-migration, and running the current playbook requires the unit file from
-"Why this exists" above):
+Reproducing (from the repo root; this predates the systemd migration, and
+running the current playbook requires the unit file from "Why this exists"
+above):
 
 ```
 docker run -d --name ai-agent --privileged debian:trixie sleep infinity

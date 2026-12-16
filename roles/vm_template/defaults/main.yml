@@ -3,7 +3,7 @@
 # read them from the same PROXMOX_* env vars the dynamic inventory plugin
 # uses (PROXMOX_USER plus PROXMOX_TOKEN_ID/PROXMOX_TOKEN_SECRET, or
 # PROXMOX_PASSWORD).
-# PVE API endpoint — same as the dynamic inventory url (port 8006).
+# PVE API endpoint; same as the dynamic inventory url (port 8006).
 vm_template_prox_ip: zeus.vanderhoevenlaan.nl
 vm_template_prox_host: nodename
 
