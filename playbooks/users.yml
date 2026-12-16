@@ -1,0 +1,7 @@
+---
+- name: Reconcile declared users (accounts, keys, groups, sudo)
+  hosts: all
+  ignore_unreachable: true
+  become: true
+  roles:
+    - users

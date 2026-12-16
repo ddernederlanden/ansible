@@ -1,0 +1,88 @@
+# users
+
+Reconciles declared users on all hosts: accounts, SSH keys, groups, shell,
+and sudo. The desired state lives in the inventory; the role never assumes
+any user exists and never touches users it does not declare.
+
+## Usage
+
+```
+ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
+```
+
+## Desired state
+
+- `users_accounts_base` (`group_vars/all.yml`): base list for every host.
+- `users_accounts` (`group_vars/<group>.yml`, `host_vars/<host>.yml`):
+  adds or replaces base entries with the same name (keyed by name).
+- Existing users not declared are untouched (no surprise deletions).
+
+Entry schema:
+
+```yaml
+- name: david                    # required; also the sudoers.d filename
+  ssh_keys:                      # optional; omit to leave authorized_keys alone;
+    - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
+  groups: [sudo]                 # optional; sudo group = password prompt
+  shell: /bin/bash               # optional; default users_shell_default
+  home: /home/david              # optional; default /home/<name>
+  comment: David                 # optional; GECOS field
+  sudo: true                     # optional; /etc/sudoers.d/<name> NOPASSWD drop-in
+  state: present                 # present | absent (default present)
+```
+
+Key files: reference them with
+`lookup('ansible.builtin.file', playbook_dir + '/../public_keys/<file>.pub')`
+because lookups resolve relative to the playbook directory (`playbooks/`),
+not the repo root.
+
+## Sudo: two mechanisms
+
+- `sudo: true`: `/etc/sudoers.d/<name>` NOPASSWD drop-in (visudo-validated,
+  mode 0440). Needed for the automation user (Semaphore cannot enter a
+  password); use sparingly for humans.
+- `groups: [sudo]`: sudo group membership; sudo asks for the user's own
+  password. Safer default for humans.
+
+## Key rotation
+
+The role renders each user's entire `authorized_keys` from `ssh_keys`
+(whole file, mode 0600). Rotation = swap the key in the list; the next run
+removes the old key. Removing a key from the list removes it from the host.
+Keys added manually on the host are overwritten on the next run (desired
+state wins).
+
+## Deletion
+
+- Deletion is explicit per user (`state: absent`), never implied by removal
+  from the list.
+- `state: absent` removes the user, the home directory (default
+  `users_remove_home_on_delete: true`), and the sudoers drop-in.
+- Offboarding procedure: disable first (`shell: /usr/sbin/nologin`, empty
+  `ssh_keys`), delete later.
+
+## Safety
+
+Protected users: `root`, the current connection user (`ansible_user`), plus
+anything in `users_protected`. Any declared entry that would remove a
+protected user or wipe its keys fails the run loudly (assert runs before
+any change).
+
+## Automation user
+
+`group_vars/all.yml` declares the `ansible` user with the Semaphore
+controller key (`public_keys/id_sempahore.pub`) and a NOPASSWD sudo drop-in.
+Migration off root/debian: run the playbook once with the current
+credentials, then switch `ansible_user` in `group_vars/all.yml` to
+`ansible`. The old root/debian SSH access is not touched by this role.
+
+## Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `users_accounts_base` | `[]` | Base user list (group_vars/all.yml) |
+| `users_accounts` | `[]` | Scoped user list (group/host vars) |
+| `users_protected` | `[]` | Extra never-remove users |
+| `users_home_base` | `/home` | Home base for users without `home` |
+| `users_shell_default` | `/bin/bash` | Default shell |
+| `users_remove_home_on_delete` | `true` | `state: absent` also removes the home |

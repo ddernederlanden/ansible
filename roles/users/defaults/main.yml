@@ -1,0 +1,20 @@
+---
+# Desired users, merged by name: users_accounts_base (group_vars/all.yml) is
+# the base list; users_accounts (group_vars/<group>.yml, host_vars/<host>.yml)
+# adds or replaces entries with the same name.
+users_accounts_base: []
+users_accounts: []
+
+# Extra users that can never be removed or key-wiped, on top of root and the
+# current connection user.
+users_protected: []
+
+# Home directory base for users without an explicit home.
+users_home_base: /home
+
+# Shell for users without an explicit one.
+users_shell_default: /bin/bash
+
+# state: absent also removes the home directory (review answer: delete should
+# clean up).
+users_remove_home_on_delete: true
