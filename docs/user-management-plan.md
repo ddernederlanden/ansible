@@ -1,7 +1,8 @@
-# User management plan (for review)
+# User management plan (draft v2)
 
-Status: proposal, not implemented. Supersedes the `feat-user-mgt` branch
-(one flat playbook, `user_mgt/main.yml`).
+Status: proposal with the review answers incorporated; awaiting confirmation
+of the one open option (which users on which hosts, see below). Supersedes
+the `feat-user-mgt` branch (one flat playbook, `user_mgt/main.yml`).
 
 ## What the feat-user-mgt branch does
 
@@ -37,48 +38,105 @@ Status: proposal, not implemented. Supersedes the `feat-user-mgt` branch
 
 ## Proposed design (simple, safe, idempotent)
 
-New role `roles/users` + thin playbook `playbooks/manage_users.yml`, per
-the repo conventions.
+New role `roles/users` + thin playbook `playbooks/users.yml` (filename
+matches the role name, per AGENTS.md), per the repo conventions.
 
 ### Desired state in the inventory
 
-`user_accounts` list in `group_vars/` (per group, e.g. `tag_user_debian`)
-or `host_vars/` (per host), each entry:
+`user_accounts` lists in `group_vars/` (fleet-wide users) and `host_vars/`
+(per-host users, granular where needed). The role merges a base list from
+`group_vars/all.yml` (`user_accounts_base`) with the `user_accounts` lists
+of the groups/host the machine belongs to; entries are keyed by name (a
+more specific entry replaces a base entry with the same name).
 
 ```yaml
+# group_vars/all.yml: base list, applies to every host
+user_accounts_base:
+  - name: ansible
+    ssh_keys: "{{ lookup('ansible.builtin.file', 'public_keys/semaphore.pub') }}"
+    sudo: true
+    shell: /bin/bash
+    state: present
+```
+
+```yaml
+# group_vars/tag_user_debian.yml or host_vars/<host>.yml: adds or overrides
 user_accounts:
   - name: david
     ssh_keys: "{{ lookup('ansible.builtin.file', 'public_keys/id_david.pub') }}"
     groups: [sudo]
-    shell: /bin/bash
-    sudo: true        # /etc/sudoers.d/ drop-in (see open question 3)
-    state: present    # present | absent
+    state: present
 ```
 
-- Keys come from `public_keys/*.pub` (single source, already in the repo)
-  or inline in the inventory; never a personal key inside a playbook.
+- Keys come from `public_keys/*.pub` (single source, already in the repo;
+  plus a new `semaphore.pub` for the automation user); never a personal key
+  inside a playbook.
 - The role never assumes any user exists; it reconciles the list: creates
   missing users, manages keys/groups/shell/sudo. Existing users not in the
   list are untouched (no surprise deletions).
 
+### Key rotation (and key removal)
+
+The role manages each user's **entire** `authorized_keys` file from the
+desired list (rendered from `ssh_keys`, not per-key additive
+`authorized_key` calls). Consequences:
+
+- Rotation = swap the key in the list; the next run removes the old key and
+  adds the new one. No manual cleanup anywhere.
+- Removing a key from the list removes it from the host.
+- Desired state wins: keys added manually on the host are overwritten on
+  the next run (documented; that is the point of declarative management).
+
+This also covers rotating the automation user's key: rotate the controller
+keypair, update `public_keys/semaphore.pub`, run the playbook.
+
+### Automation user
+
+Current state: playbooks run as `root`, or as `debian` (cloud-init) on
+Debian hosts. Proposal: a dedicated automation user (name `ansible`,
+overridable) on all hosts, managed as a regular entry in the base
+`user_accounts_base` list:
+
+- `ssh_keys`: `public_keys/semaphore.pub` (the Semaphore controller public
+  key; add the file once).
+- `sudo: true`: a `/etc/sudoers.d/ansible` NOPASSWD drop-in, so
+  `become: true` keeps working without a password (Semaphore cannot enter
+  one).
+- Protected: once it is the connection user (`ansible_user`),
+  `user_protected` covers it, so the automation can never delete itself.
+- Key rotation runs through the same mechanism as everyone else's.
+
+Migration path:
+
+1. Add `public_keys/semaphore.pub` + the base entry; run the playbook once
+   with the current credentials (root/debian). The automation user now
+   exists on all hosts.
+2. Switch `ansible_user` in `group_vars/all.yml` to `ansible` (and remove
+   or adjust the `debian` override in `tag_user_debian.yml`).
+3. Later runs use the automation user. The old root/debian SSH access is
+   not touched by this role; remove it manually once comfortable.
+
 ### Safety rules (the deletion questions)
 
 - `user_protected` (role default: `root` plus the current `ansible_user`):
-  any task that would remove or alter these fails loudly. The automation
-  can never lock itself out.
+  any task that would remove or alter these fails loudly.
 - Deletion is explicit per user (`state: absent`), never implied by removal
   from the list.
-- `state: absent` keeps the home dir by default (`remove: false`); wiping
-  the home requires an explicit `remove_home: true` on that entry.
-- Recommended offboarding: disable first (`shell: /usr/sbin/nologin` plus
-  removing the keys), delete later. The role can offer a `disable`
-  convenience, or the README just documents the two-field approach.
+- `state: absent` cleans up fully: user, home directory, and sudoers
+  drop-in are removed (review answer: delete should clean up too).
+- Recommended offboarding procedure remains: disable first (set
+  `shell: /usr/sbin/nologin` and empty `ssh_keys`), delete later once
+  confident.
 
-### Sudo
+### Sudo (two mechanisms, per user)
 
-- `/etc/sudoers.d/<user>` drop-ins (template + `visudo` validate) instead
-  of `lineinfile` on `/etc/sudoers`. Removing the user or the drop-in file
-  removes the sudo grant cleanly.
+- `sudo: true`: a per-user `/etc/sudoers.d/<user>` NOPASSWD drop-in.
+  Needed for the automation user (no password possible); use sparingly for
+  humans.
+- `groups: [sudo]`: sudo group membership (Debian's `%sudo ALL=(ALL:ALL)
+  ALL`): sudo asks for the user's own password. Safer default for human
+  users.
+- Both coexist in the same schema; choose per user.
 
 ### Bootstrap / "initial user" answer
 
@@ -89,28 +147,36 @@ user_accounts:
   list and stays untouched; add the intended users to `user_accounts` and
   they get created with keys/groups/sudo as declared.
 
+### Which users on which hosts (open option, proposal)
+
+| User | Where | Via | Notes |
+| --- | --- | --- | --- |
+| `ansible` (automation) | all hosts | `group_vars/all.yml` | Semaphore key + NOPASSWD sudo; protected |
+| `david` | option A: all hosts; option B: `tag_user_debian` only | group_vars or host_vars | the user from the feat-user-mgt branch |
+| `ai-agent` | unsloth host only, optional | host_vars | already exists (unsloth setup); listing it only adds key/sudo management |
+| `debian` (cloud-init) | `tag_user_debian` hosts | not listed | untouched; can be explicitly removed later (`state: absent`) once the automation user is proven |
+
+Granular where needed: group_vars for fleet-wide users, host_vars for
+host-specific ones; the merge rules above apply.
+
 ### Testing
 
 Docker harness per the repo convention: a container with a pre-existing
 user (simulating "initial user not there / different name"), run the role,
 verify users/keys/sudoers.d; test the protected-user guard (attempt to
-delete `ansible_user` fails loudly); test `state: absent` keeps the home
-dir; idempotent second run (`changed=0`).
+delete `ansible_user` fails loudly); test `state: absent` removes user,
+home, and sudoers drop-in; test key rotation (swap the key in the list,
+old key gone); idempotent second run (`changed=0`).
 
-## Open questions (please answer before implementation)
+## Review answers incorporated
 
-1. Which users should exist on which hosts? (e.g. `david` on all Debian
-   VMs? `ai-agent` on the unsloth host? anything else?) These become the
-   `user_accounts` entries.
-2. Deletion policy: keep the home dir on delete (the default here) or
-   wipe? And is "disable (nologin + no keys)" acceptable as the standard
-   offboarding step?
-3. Sudo: per-user `NOPASSWD: ALL` drop-ins (as today) vs adding users to
-   the `sudo` group (password prompt)? Or both, per user?
-4. Key source: `public_keys/*.pub` files (already in the repo) vs keys
-   inline in the inventory?
-5. Scope: `hosts: all` (like the branch) or a specific group first
-   (e.g. `tag_user_debian`)?
+- Q2 (deletion): delete cleans up (user + home + sudoers drop-in);
+  protected users can never be deleted.
+- Q3 (sudo): resolved: `sudo: true` = NOPASSWD drop-in (automation);
+  `groups: [sudo]` = password prompt (humans); both coexist per user.
+- Q4 (keys): from `public_keys/*.pub` (including the new `semaphore.pub`).
+- Q5 (scope): `hosts: all`.
+- Q1 (which users where): proposal in the table above; awaiting your pick.
 
 ## Migration
 
