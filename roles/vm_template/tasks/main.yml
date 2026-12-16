@@ -1,14 +1,21 @@
 ---
-# Python deps for the community.proxmox modules, installed on the
-# controller (all proxmox_kvm tasks delegate to localhost).
-- name: Make sure requirements are met
+# Python deps for the community.proxmox modules (all proxmox_kvm tasks run
+# on the controller). community.proxmox 2.x requires proxmoxer >= 2.3;
+# Debian's apt ships an older version and PEP 668 forbids system-wide pip
+# installs, so it goes in a virtualenv that the proxmox_kvm tasks use.
+- name: Make sure venv support is available
   ansible.builtin.apt:
-    name: "{{ item }}"
+    name: python3-venv
     state: present
-  loop:
-    - python3-apt
-    - python3-pip
-    - python3-proxmoxer
+  delegate_to: localhost
+
+- name: Ensure proxmoxer >= 2.3 in the virtualenv
+  ansible.builtin.pip:
+    name:
+      - "proxmoxer>=2.3"
+      - requests  # proxmoxer's default API backend
+    virtualenv: "{{ vm_template_venv_path }}"
+    virtualenv_command: python3 -m venv
   delegate_to: localhost
 
 # Credentials: the same PROXMOX_* env vars the dynamic inventory plugin
@@ -25,6 +32,8 @@
   loop: "{{ vm_template_template_defs }}"
   delegate_to: localhost
   become: false
+  vars:
+    ansible_python_interpreter: "{{ vm_template_venv_path }}/bin/python"
 
 - name: Pack up local public keys into one file
   delegate_to: localhost
@@ -79,6 +88,8 @@
   loop: "{{ vm_template_template_defs }}"
   delegate_to: localhost
   become: false
+  vars:
+    ansible_python_interpreter: "{{ vm_template_venv_path }}/bin/python"
 
 - name: Remove img after use
   ansible.builtin.file:
