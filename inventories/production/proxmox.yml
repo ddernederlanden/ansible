@@ -1,4 +1,6 @@
 ---
+# The community.proxmox plugin only loads inventory files named
+# proxmox.yaml or proxmox.yml — keep this filename.
 plugin: community.proxmox.proxmox
 url: https://zeus.vanderhoevenlaan.nl:8006
 validate_certs: true

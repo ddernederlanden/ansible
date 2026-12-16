@@ -9,7 +9,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   explicitly).
 - `requirements.yml` — pinned collections; install once per controller with
   `ansible-galaxy collection install -r requirements.yml`.
-- `inventories/production/` — dynamic Proxmox inventory (`hosts.yml`,
+- `inventories/production/` — dynamic Proxmox inventory (`proxmox.yml`,
   `community.proxmox` plugin) plus `group_vars/` and `host_vars/`.
 - `playbooks/` — thin plays that map hosts to roles:
 
@@ -33,10 +33,10 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 ansible-galaxy collection install -r requirements.yml
 
 # from the repo root:
-ansible-playbook -i inventories/production/hosts.yml playbooks/manage_vector.yml
-ansible-playbook -i inventories/production/hosts.yml playbooks/update_servers.yml
-ansible-playbook -i inventories/production/hosts.yml playbooks/update_unsloth.yml
-ansible-playbook -i inventories/production/hosts.yml playbooks/vm_template.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/manage_vector.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/update_servers.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
 ```
 
 ## Conventions
@@ -55,6 +55,6 @@ ansible-playbook -i inventories/production/hosts.yml playbooks/vm_template.yml
 ## Scheduling
 
 Runs are scheduled through Semaphore (config not in this repo): templates
-point at `playbooks/*.yml` and `inventories/production/hosts.yml`. When
+point at `playbooks/*.yml` and `inventories/production/proxmox.yml`. When
 playbook paths or variable names change, update the Semaphore templates
 accordingly.

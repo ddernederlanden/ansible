@@ -7,6 +7,10 @@
 vm_template_prox_ip: zeus.vanderhoevenlaan.nl
 vm_template_prox_host: nodename
 
+# Virtualenv holding proxmoxer >= 2.3 for the proxmox_kvm modules (Debian's
+# apt version is older; PEP 668 forbids system-wide pip installs).
+vm_template_venv_path: /opt/ansible-proxmox-venv
+
 # Host the cloud images are downloaded to and cleaned up from: the Proxmox
 # host itself (the templates import the images from its directory storage).
 # Must be a host in the inventory you run with (e.g. zeus); the controller
