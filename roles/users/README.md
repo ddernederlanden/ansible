@@ -24,6 +24,7 @@ Entry schema:
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
   groups: [sudo]                 # optional; sudo group = password prompt
+  ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
   comment: David                 # optional; GECOS field
@@ -43,6 +44,15 @@ not the repo root.
   password); use sparingly for humans.
 - `groups: [sudo]`: sudo group membership; sudo asks for the user's own
   password. Safer default for humans.
+
+## Source IP restriction
+
+`ssh_from` (optional, per user) prefixes every rendered key with
+`from="<value>"`, so sshd only accepts that key from the given source(s): a
+single IP, a CIDR, or a comma-separated list (`from="10.0.0.0/8,192.168.1.5"`).
+The restriction lives in the desired state (the role owns the whole file),
+so it survives re-runs; sshd enforces it at auth time. If the source IP
+changes, update `ssh_from` in the inventory.
 
 ## Key rotation
 
