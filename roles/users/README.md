@@ -24,6 +24,7 @@ Entry schema:
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
   groups: [sudo]                 # optional; sudo group = password prompt
+  first_login_passwd: true       # optional; human flow: set own password at first login
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
@@ -43,7 +44,35 @@ not the repo root.
   mode 0440). Needed for the automation user (Semaphore cannot enter a
   password); use sparingly for humans.
 - `groups: [sudo]`: sudo group membership; sudo asks for the user's own
-  password. Safer default for humans.
+  password. Safer default for humans; combine with `first_login_passwd`
+  below so they can set that password themselves.
+
+## Human users: self-service password (`first_login_passwd`)
+
+Automation must not handle passwords, and a locked account cannot set its own
+password (`passwd` demands the old one). Flagged users therefore get an
+**empty password field** (state NP, not locked) plus `update_password:
+on_create`, so reruns never reset a password the user has set. Both are
+applied automatically for flagged users (an entry may still override them
+with an explicit `password` / `update_password`).
+
+- Login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the state
+  is L/NP, an interactive login prints a hint and runs plain `passwd` as the
+  user. With an empty hash PAM asks for no current password, so the user sets
+  their own password (state NP → P) and automation never sees it. Silent
+  once set. Only interactive login shells trigger it; non-interactive shells
+  (ansible) do not read profile.d.
+- No sudoers rule: sudo comes only from `groups: [sudo]`, so it requires the
+  password the user set. There is no NOPASSWD bypass: a stolen SSH key alone
+  does not yield root (key login with an empty hash works, but sudo needs the
+  password).
+- sshd: keep `PermitEmptyPasswords no` (the default), which blocks empty-
+  password SSH login. Verified in docker: key login works with an empty hash;
+  empty or arbitrary passwords are denied; the correct password works after
+  setup. The empty-hash window is console-only (pam), never SSH.
+
+Flow: first login with the SSH key → hook prompts → user sets their own
+password → sudo group works with that password.
 
 ## Source IP restriction
 
