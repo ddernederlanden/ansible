@@ -36,7 +36,7 @@ ansible-galaxy collection install -r requirements.yml
 ansible-playbook -i inventories/production/hosts.yml playbooks/manage_vector.yml
 ansible-playbook -i inventories/production/hosts.yml playbooks/update_servers.yml
 ansible-playbook -i inventories/production/hosts.yml playbooks/update_unsloth.yml
-ansible-playbook playbooks/vm_template.yml   # hosts: localhost, no inventory needed
+ansible-playbook -i inventories/production/hosts.yml playbooks/vm_template.yml
 ```
 
 ## Conventions

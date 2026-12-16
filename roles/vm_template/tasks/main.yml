@@ -39,6 +39,7 @@
     force: true
     mode: '0777'
   loop: "{{ vm_template_template_defs }}"
+  delegate_to: "{{ vm_template_download_host }}"
 
 - name: Create new VM template from cloud-init image
   community.proxmox.proxmox_kvm:
@@ -83,6 +84,7 @@
     path: "{{ item.img_target_path }}"
     state: absent
   loop: "{{ vm_template_template_defs }}"
+  delegate_to: "{{ vm_template_download_host }}"
 
 - name: Remove assembled pubkeys after use
   ansible.builtin.file:

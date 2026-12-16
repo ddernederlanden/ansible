@@ -5,6 +5,12 @@
 vm_template_prox_ip: 1.2.3.4
 vm_template_prox_host: nodename
 
+# Host the cloud images are downloaded to and cleaned up from: the Proxmox
+# host itself (the templates import the images from its directory storage).
+# Must be a host in the inventory you run with (e.g. zeus); the controller
+# needs (root) SSH access to it.
+vm_template_download_host: zeus
+
 vm_template_vm_cores: 2
 vm_template_vm_mem: 2048
 vm_template_vm_cpu: x86-64-v2

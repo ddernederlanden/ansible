@@ -4,10 +4,12 @@ Role that builds Proxmox VM templates from cloud-init images: downloads the
 image, registers it as a template on the Proxmox node and cleans up the
 downloaded files afterwards.
 
-Runs entirely on the controller (`hosts: localhost`): the Proxmox API calls
-and the image downloads happen on the machine running the playbook. Because
-the images are imported from Proxmox storage paths, this role expects to run
-on the Proxmox host itself (or a machine that shares those paths).
+Runs from the controller (`hosts: localhost`): the Proxmox API calls happen
+on the machine running the playbook, and the cloud images are downloaded to
+(and cleaned up from) `vm_template_download_host` — the Proxmox host itself,
+since the templates import the images from its directory storage. The
+controller therefore needs (root) SSH access to that host, which must be
+present in the inventory you run with.
 
 ## Requirements
 
@@ -22,7 +24,7 @@ on the Proxmox host itself (or a machine that shares those paths).
 ## Usage
 
 ```
-ansible-playbook playbooks/vm_template.yml
+ansible-playbook -i inventories/production/hosts.yml playbooks/vm_template.yml
 ```
 
 Everything is overridable: `vm_template_template_defs` (the list of image /
