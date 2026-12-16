@@ -15,7 +15,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 
   | Playbook | Role | What it does |
   | --- | --- | --- |
-  | `manage_vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
+  | `vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
   | `update_servers.yml` | `update_servers` | apt/dnf upgrades + conditional reboot |
   | `update_unsloth.yml` | `update_unsloth` | Update Unsloth Studio on the ai-agent host |
   | `vm_template.yml` | `vm_template` | Build Proxmox VM templates from cloud images |
@@ -33,7 +33,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 ansible-galaxy collection install -r requirements.yml
 
 # from the repo root:
-ansible-playbook -i inventories/production/proxmox.yml playbooks/manage_vector.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/vector.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/update_servers.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml

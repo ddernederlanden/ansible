@@ -1,7 +1,7 @@
 # Vector logging: design & operational notes
 
 Evergreen knowledge about the Vector → VictoriaLogs stack managed by
-`roles/vector` (playbook `playbooks/manage_vector.yml`). Dated task lists and
+`roles/vector` (playbook `playbooks/vector.yml`). Dated task lists and
 verification logs from the original rollout live in git history
 (`docs/vector-improvements.md`, `docs/vector-logging-coverage-research.md`,
 both removed in the repo restructure; recoverable via `git log`).

@@ -1,4 +1,4 @@
-# manage_vector
+# vector
 
 Installs and configures [Vector](https://vector.dev) on all homelab hosts
 (forwards log files/journald/docker logs to VictoriaLogs on `oss01.itty.nl`).
@@ -89,7 +89,7 @@ all:
       ansible_user: root
 EOF
 
-ansible-playbook -i /tmp/vector-test-inventory.yml playbooks/manage_vector.yml
+ansible-playbook -i /tmp/vector-test-inventory.yml playbooks/vector.yml
 docker rm -f vector-test
 ```
 

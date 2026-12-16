@@ -19,6 +19,8 @@ Clear, directive, short. No bloat:
   `roles/<name>/` with the standard layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/`; only create the subdirs a
   role actually needs).
+- Playbooks: a thin wrapper playbook file is named after its role
+  (`playbooks/<role>.yml`).
 - Variables: role-prefixed (`vector_*`, `update_servers_*`, …); overridable
   values in `defaults/main.yml`. No plaintext secrets in git: `vm_template`
   takes Proxmox credentials from the `PROXMOX_*` environment variables, the
