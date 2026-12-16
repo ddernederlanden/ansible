@@ -58,8 +58,21 @@ state wins).
   from the list.
 - `state: absent` removes the user, the home directory (default
   `users_remove_home_on_delete: true`), and the sudoers drop-in.
-- Offboarding procedure: disable first (`shell: /usr/sbin/nologin`, empty
-  `ssh_keys`), delete later.
+
+Removing a user, step by step:
+
+1. Set `state: absent` on their entry (the other fields are ignored for
+   absent users).
+2. Run the playbook: user, home, and sudoers drop-in are removed.
+3. Remove the entry from the inventory (cleanup; leaving an `absent` entry
+   is harmless but pointless).
+
+Safety property: removing the entry first does nothing (the role never
+touches undeclared users), so deletion always goes through `state: absent`
+first.
+
+Offboarding option: disable first (`shell: /usr/sbin/nologin`, empty
+`ssh_keys`), run, then delete with `state: absent` when confident.
 
 ## Safety
 
@@ -71,7 +84,7 @@ any change).
 ## Automation user
 
 `group_vars/all.yml` declares the `ansible` user with the Semaphore
-controller key (`public_keys/id_sempahore.pub`) and a NOPASSWD sudo drop-in.
+controller key (`public_keys/id_semaphore.pub`) and a NOPASSWD sudo drop-in.
 Migration off root/debian: run the playbook once with the current
 credentials, then switch `ansible_user` in `group_vars/all.yml` to
 `ansible`. The old root/debian SSH access is not touched by this role.

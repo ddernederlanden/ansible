@@ -7,7 +7,7 @@ ansible_user: root
 # playbook_dir/../public_keys.
 users_accounts_base:
   - name: ansible
-    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_sempahore.pub') }}"
+    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
     sudo: true
     state: present
   - name: david

@@ -8,7 +8,7 @@ playbook, `user_mgt/main.yml`).
 
 - `david` on all hosts with a NOPASSWD sudo drop-in (`sudo: true`).
 - `ansible` (automation user) on all hosts; key from
-  `public_keys/id_sempahore.pub` (flagged: apparent filename typo).
+  `public_keys/id_semaphore.pub` (renamed from the typo'd `id_sempahore.pub`).
 - Implementation uses the repo-prefixed variable names
   `users_accounts_base` / `users_accounts` (drafted here as `user_accounts*`).
 - Key lookups use `playbook_dir + '/../public_keys/...'` because lookups
