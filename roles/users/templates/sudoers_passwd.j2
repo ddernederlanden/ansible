@@ -1,0 +1,3 @@
+# Managed by Ansible (roles/users): lets the user set their own password at
+# first login (root does not need the old password). Only this exact command.
+{{ entry.name }} ALL=(root) NOPASSWD: /usr/bin/passwd {{ entry.name }}

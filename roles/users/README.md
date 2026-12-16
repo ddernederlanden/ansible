@@ -24,6 +24,7 @@ Entry schema:
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
   groups: [sudo]                 # optional; sudo group = password prompt
+  first_login_passwd: true       # optional; human flow: set own password at first login
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
@@ -43,7 +44,27 @@ not the repo root.
   mode 0440). Needed for the automation user (Semaphore cannot enter a
   password); use sparingly for humans.
 - `groups: [sudo]`: sudo group membership; sudo asks for the user's own
-  password. Safer default for humans.
+  password. Safer default for humans; combine with `first_login_passwd`
+  below so they can set that password themselves.
+
+## Human users: self-service password (`first_login_passwd`)
+
+A locked account cannot set its own password (`passwd` demands the old one),
+so automation must not be in the password business either. Flagged users get:
+
+- A narrow sudoers rule (`/etc/sudoers.d/users-passwd-<name>`): only
+  `<name> ALL=(root) NOPASSWD: /usr/bin/passwd <name>`. Verified: it cannot
+  be broadened to `sudo passwd root` (that stays rejected).
+- A login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the
+  password is unset (L/NP), an interactive login prints a hint and runs
+  `sudo passwd <name>` (root needs no old password). Silent once set. Only
+  interactive login shells trigger it; non-interactive shells (ansible) do
+  not read profile.d.
+
+Flow: first login with the SSH key → hook prompts → the user sets their own
+password (automation never sees it) → sudo group works with that password.
+The narrow rule stays afterwards; it is harmless (only that user's own
+password can be changed through it).
 
 ## Source IP restriction
 

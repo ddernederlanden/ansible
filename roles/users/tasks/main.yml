@@ -98,3 +98,54 @@
   loop_control:
     loop_var: entry
     label: "{{ entry.name }}"
+
+- name: Manage the narrow passwd rule for flagged users
+  ansible.builtin.template:
+    src: sudoers_passwd.j2
+    dest: "/etc/sudoers.d/users-passwd-{{ entry.name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.first_login_passwd | default(false)
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Remove the narrow passwd rule when no longer flagged
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/users-passwd-{{ entry.name }}"
+    state: absent
+  when: not (entry.state | default('present') == 'present' and entry.first_login_passwd | default(false))
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Manage the first-login password hook for flagged users
+  ansible.builtin.template:
+    src: firstlogin_passwd.sh.j2
+    dest: "/etc/profile.d/users-firstlogin-{{ entry.name }}.sh"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.first_login_passwd | default(false)
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Remove the first-login password hook when no longer flagged
+  ansible.builtin.file:
+    path: "/etc/profile.d/users-firstlogin-{{ entry.name }}.sh"
+    state: absent
+  when: not (entry.state | default('present') == 'present' and entry.first_login_passwd | default(false))
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
