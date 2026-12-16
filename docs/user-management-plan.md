@@ -1,8 +1,19 @@
 # User management plan (draft v2)
 
-Status: proposal with the review answers incorporated; awaiting confirmation
-of the one open option (which users on which hosts, see below). Supersedes
-the `feat-user-mgt` branch (one flat playbook, `user_mgt/main.yml`).
+Status: implemented as `roles/users` + `playbooks/users.yml` (this doc keeps
+the design rationale). Supersedes the `feat-user-mgt` branch (one flat
+playbook, `user_mgt/main.yml`).
+
+## Confirmed decisions (2026-12-16)
+
+- `david` on all hosts with a NOPASSWD sudo drop-in (`sudo: true`).
+- `ansible` (automation user) on all hosts; key from
+  `public_keys/id_sempahore.pub` (flagged: apparent filename typo).
+- Implementation uses the repo-prefixed variable names
+  `users_accounts_base` / `users_accounts` (drafted here as `user_accounts*`).
+- Key lookups use `playbook_dir + '/../public_keys/...'` because lookups
+  resolve relative to the playbook directory (`playbooks/`), not the repo
+  root.
 
 ## What the feat-user-mgt branch does
 
