@@ -7,18 +7,17 @@
 # connection user and no acl package, every become_user task dies there.
 # See ansible/ansible#85503. Make sure setfacl exists before any
 # become_user task runs.
-- name: Check whether setfacl is available  # noqa: command-instead-of-shell
-  ansible.builtin.shell: command -v setfacl
+- name: Check whether setfacl is available
+  ansible.builtin.stat:
+    path: /usr/bin/setfacl
   register: update_unsloth_setfacl_check
-  changed_when: false
-  failed_when: false
 
 - name: Install the acl package (provides setfacl)
   ansible.builtin.apt:
     name: acl
     state: present
   become: true
-  when: update_unsloth_setfacl_check.rc != 0
+  when: not update_unsloth_setfacl_check.stat.exists
 
 - name: Read current IPv6 disable state
   ansible.builtin.command: sysctl -n net.ipv6.conf.all.disable_ipv6
@@ -40,9 +39,18 @@
   become: true
   become_user: "{{ update_unsloth_user }}"
 
-- name: Run the Unsloth installer (non-interactive)  # noqa: command-instead-of-module risky-shell-pipe
-  ansible.builtin.shell:
-    cmd: "curl -fsSL {{ update_unsloth_installer_url }} | sh"
+- name: Download the Unsloth installer
+  ansible.builtin.get_url:
+    url: "{{ update_unsloth_installer_url }}"
+    dest: /tmp/unsloth-install.sh
+    mode: '0755'
+  become: true
+  become_user: "{{ update_unsloth_user }}"
+
+# Run through /bin/sh explicitly: exec'ing the file directly would fail on
+# hosts where /tmp is mounted noexec (sh reads the file, so it works there).
+- name: Run the Unsloth installer (non-interactive)
+  ansible.builtin.command: "/bin/sh /tmp/unsloth-install.sh"
   environment:
     UNSLOTH_SKIP_AUTOSTART: "1"
   become: true
@@ -63,22 +71,24 @@
          or (update_unsloth_version_before.stdout | default('') | trim)
             != (update_unsloth_version_after.stdout | default('') | trim) }}
 
-- name: Check whether the unsloth-studio service is active  # noqa: command-instead-of-module
-  ansible.builtin.command: "systemctl is-active {{ update_unsloth_service }}"
-  register: update_unsloth_service_state
-  changed_when: false
-  failed_when: false
+# Restart only when the version changed (or force), so a healthy, up-to-date
+# studio is never interrupted. When no restart is needed the second task
+# still ensures the service runs (starts it when down), so the play always
+# leaves studio running. systemd drops to User=ai-agent from the unit file,
+# so no become_user is needed here.
+- name: Restart Unsloth Studio via systemd
+  ansible.builtin.systemd:
+    name: "{{ update_unsloth_service }}"
+    state: restarted
+  when: update_unsloth_needs_restart
   become: true
 
-# Restart only when the version changed (or force) or the service is not
-# running, so a healthy, up-to-date studio is never interrupted. When the
-# service is down this starts it. systemd drops to User=ai-agent from the
-# unit file, so no become_user is needed here.
-- name: Restart Unsloth Studio via systemd  # noqa: command-instead-of-module
-  ansible.builtin.command: "systemctl restart {{ update_unsloth_service }}"
-  when: update_unsloth_needs_restart or update_unsloth_service_state.stdout | trim != 'active'
+- name: Ensure Unsloth Studio is running
+  ansible.builtin.systemd:
+    name: "{{ update_unsloth_service }}"
+    state: started
+  when: not update_unsloth_needs_restart
   become: true
-  changed_when: true
 
 # The real proof the studio is alive: it must answer the health endpoint.
 # A process that starts and then dies leaves systemd showing "active" for
@@ -86,10 +96,12 @@
 # reporting success on a dead studio. /api/health is a liveness probe
 # (bounded hardware detection, no model load), so it answers ~10s after
 # uvicorn is up; 30x2s is a generous margin.
-- name: Wait until Unsloth Studio answers on :8888  # noqa: command-instead-of-module
-  ansible.builtin.command: curl -fsS -o /dev/null http://127.0.0.1:8888/api/health
+- name: Wait until Unsloth Studio answers on :8888
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8888/api/health
+    status_code: 200
   register: update_unsloth_health
-  until: update_unsloth_health.rc == 0
+  until: update_unsloth_health.status is defined and update_unsloth_health.status == 200
   retries: 30
   delay: 2
   changed_when: false

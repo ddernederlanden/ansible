@@ -65,11 +65,11 @@ the playbook now verifies the service after starting it.
    the intent explicit.) The installer's only hard requirement is `curl` or
    `wget`; optional build tools only produce warnings.
 3. **Restart the service if needed**: compares `unsloth --version` before/after
-   the install. On a difference (or with `-e update_unsloth_force_restart=true`) it
-   runs `systemctl restart unsloth-studio`. If the service is not active for
-   any reason it is (re)started the same way, so the play always leaves studio
-   running. systemd drops to `User=ai-agent` from the unit file, so no
-   `become_user` is involved.
+   the install. On a difference (or with `-e update_unsloth_force_restart=true`)
+   it restarts the service via the systemd module. When no restart is needed it
+   still ensures the service is running (starting it when down), so the play
+   always leaves studio running. systemd drops to `User=ai-agent` from the unit
+   file, so no `become_user` is involved.
 4. **Verify studio is actually up**: polls `http://127.0.0.1:8888/api/health`
    until it answers 200 (up to ~60s). `/api/health` is a liveness probe (bounded
    hardware detection, no model load) so it responds ~10s after uvicorn is up.
