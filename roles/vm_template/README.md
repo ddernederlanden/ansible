@@ -14,8 +14,10 @@ present in the inventory you run with.
 ## Requirements
 
 - `community.proxmox` collection (see `requirements.yml`).
-- Python deps on the controller (`python3-apt`, `python3-pip`,
-  `python3-proxmoxer`) — the role installs them via apt on localhost.
+- Python deps on the controller: the role installs `python3-venv` via apt
+  and `proxmoxer>=2.3` in a virtualenv (`vm_template_venv_path`) —
+  community.proxmox 2.x needs it; Debian's apt is older and PEP 668
+  forbids system-wide pip installs.
 - Proxmox credentials from the environment, exactly like the dynamic
   inventory plugin gets them: `PROXMOX_USER` plus `PROXMOX_TOKEN_ID` /
   `PROXMOX_TOKEN_SECRET` (or `PROXMOX_PASSWORD`). The tasks resolve them
@@ -25,7 +27,7 @@ present in the inventory you run with.
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yaml playbooks/vm_template.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
 ```
 
 Everything is overridable: `vm_template_template_defs` (the list of image /

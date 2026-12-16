@@ -24,6 +24,7 @@ Clear, directive, short. No bloat:
   same source the dynamic inventory plugin uses.
 - Style: FQCN module names, snake_case, `name:` on every task/handler;
   `true`/`false` instead of `yes`/`no`.
+- File extensions: use `.yml`, not `.yaml`, where possible.
 - Inventory: one production tree at `inventories/production/` (dynamic
   `community.proxmox` plugin). `ansible.cfg` sets no default inventory —
   runs pass `-i` explicitly.

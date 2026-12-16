@@ -81,7 +81,7 @@ Restarting interrupts anything running inside studio (agents, downloads).
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yaml playbooks/update_unsloth.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml
 ```
 
 The inventory is dynamic (community.proxmox), so the play targets the host by
@@ -99,10 +99,10 @@ Examples:
 
 ```
 # force a restart (e.g. config change, no new version)
-ansible-playbook -i inventories/production/proxmox.yaml playbooks/update_unsloth.yml -e update_unsloth_force_restart=true
+ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml -e update_unsloth_force_restart=true
 
 # host has a different inventory name
-ansible-playbook -i inventories/production/proxmox.yaml playbooks/update_unsloth.yml -e unsloth_target_host=ai-agent-01
+ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml -e unsloth_target_host=ai-agent-01
 ```
 
 The installer can take several minutes (it re-syncs the uv-managed venv); the
