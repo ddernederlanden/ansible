@@ -5,13 +5,13 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 
 ## Layout
 
-- `ansible.cfg` — `roles_path = roles`; no default inventory (pass `-i`
+- `ansible.cfg`: `roles_path = roles`; no default inventory (pass `-i`
   explicitly).
-- `requirements.yml` — pinned collections; install once per controller with
+- `requirements.yml`: pinned collections; install once per controller with
   `ansible-galaxy collection install -r requirements.yml`.
-- `inventories/production/` — dynamic Proxmox inventory (`proxmox.yml`,
+- `inventories/production/`: dynamic Proxmox inventory (`proxmox.yml`,
   `community.proxmox` plugin) plus `group_vars/` and `host_vars/`.
-- `playbooks/` — thin plays that map hosts to roles:
+- `playbooks/`: thin plays that map hosts to roles:
 
   | Playbook | Role | What it does |
   | --- | --- | --- |
@@ -20,10 +20,10 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   | `update_unsloth.yml` | `update_unsloth` | Update Unsloth Studio on the ai-agent host |
   | `vm_template.yml` | `vm_template` | Build Proxmox VM templates from cloud images |
 
-- `roles/<name>/` — standard role layout (`defaults/`, `tasks/`,
+- `roles/<name>/`: standard role layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
   Overridable config lives in `defaults/main.yml`.
-- `docs/` — `vector-logging.md` (Vector stack design & operational notes),
+- `docs/`: `vector-logging.md` (Vector stack design & operational notes),
   `RESTRUCTURING_PLAN.md` (decision record for the repo restructure).
 
 ## Usage
@@ -46,9 +46,9 @@ ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
 - Role variables are prefixed with the role name (`vector_*`,
   `update_servers_*`, …); overridable values live in `defaults/main.yml`.
 - No plaintext secrets in git: `vm_template` takes its Proxmox credentials
-  from the `PROXMOX_*` environment variables — the same ones the dynamic
-  inventory plugin uses — so nothing secret is committed.
-- Comments: clear, directive, short — see `AGENTS.md`.
+  from the `PROXMOX_*` environment variables, the same ones the dynamic
+  inventory plugin uses, so nothing secret is committed.
+- Comments: clear, directive, short; see `AGENTS.md`.
 - `yamllint .` and `ansible-lint` are expected to pass clean (configs at the
   repo root).
 

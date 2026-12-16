@@ -12,7 +12,7 @@ valid until 2031; see https://setup.vector.dev).
 
 The playbook previously used:
 
-1. the **Datadog** key URLs (`keys.datadoghq.com/DATADOG_*`) — picked up by
+1. the **Datadog** key URLs (`keys.datadoghq.com/DATADOG_*`), picked up by
    mistake from a Datadog-repo playbook; and
 2. `creates:` on the de-armor task, which meant the keyring was **never**
    refreshed.
@@ -33,9 +33,9 @@ The fix:
   `https://install.datadoghq.com/vector/keys/vector-packages.asc` and
   **verifies the fingerprint** before installing (aborts on mismatch);
 - de-armor runs again as soon as the key content changes or the keyring is
-  missing (no more `creates:`) — rotations/expiry heal themselves;
+  missing (no more `creates:`); rotations/expiry heal themselves;
 - removes the stale `vector.list` definition file first (only while it still
-  points at the old keyring path — `apt_repository` would otherwise append a
+  points at the old keyring path; `apt_repository` would otherwise append a
   conflicting Signed-By line), then the stale Datadog keyring
   (`datadog-archive-keyring.gpg`);
 - the yum/RHEL section uses the same Vector key URL.
@@ -95,5 +95,5 @@ docker rm -f vector-test
 
 Note: `--cgroupns=private` prevents systemd from starting in this Debian
 image (exit 255); `--cgroupns=host` works. `python3-apt` must be installed
-in the container as on the real hosts — otherwise the auto-install attempt
+in the container as on the real hosts, otherwise the auto-install attempt
 of `apt_repository` still fails on the broken repo (chicken-and-egg).

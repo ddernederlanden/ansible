@@ -6,10 +6,10 @@ history once done.
 ## Target layout
 
 - `ansible.cfg` + pinned `requirements.yml` at root
-- `inventories/production/{hosts.yml,group_vars/,host_vars/}` — single
+- `inventories/production/{hosts.yml,group_vars/,host_vars/}`: single
   environment, no multi-env split
-- `playbooks/` — thin playbooks that only map hosts to roles
-- `roles/<name>/{defaults,tasks,handlers,templates,files,meta}` — canonical
+- `playbooks/`: thin playbooks that only map hosts to roles
+- `roles/<name>/{defaults,tasks,handlers,templates,files,meta}`: canonical
   role layout; create subdirs when needed (empty ones are not tracked by git)
 - Role variables prefixed with the role name; overridable settings in
   `defaults/`, not `vars/`
@@ -39,7 +39,7 @@ history once done.
   merged into the role tasks; strict `vm_template_*` prefixing (incl.
   `vm_template_vm_cores` etc.); unused `target_prox` dropped; secrets stay in
   the gitignored `vars_priv.yml` (loaded via the playbook's `vars_files`).
-- `mail_server/` moves out of the repo (to `../mail_server`) — out of scope;
+- `mail_server/` moves out of the repo (to `../mail_server`), out of scope;
   it contains a private key + `.vault_pass`.
 - Historical docs (`vector-improvements.md`,
   `vector-logging-coverage-research.md`): redundant/abundant → evergreen
@@ -65,12 +65,12 @@ history once done.
 - [x] 7. Docs: `docs/vector-logging.md` (fold), drop historical docs,
       `AGENTS.md`, root `README.md`, final lint pass
 
-## Semaphore (outside this repo — update after merge)
+## Semaphore (outside this repo; update after merge)
 
 Templates must point at the new paths: `playbooks/manage_vector.yml`,
 `playbooks/update_servers.yml`, `playbooks/update_unsloth.yml`,
 `playbooks/vm_template.yml`, inventory `inventories/production/hosts.yml`.
 Grep templates for `-e` overrides of renamed vars before flipping.
 `roles_path` works iff Semaphore runs from the checkout root. Collections:
-`requirements.yml` stays at root — install it on the controller (the repo-local
+`requirements.yml` stays at root; install it on the controller (the repo-local
 `.ansible/collections` is NOT on the runtime search path).
