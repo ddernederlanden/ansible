@@ -1,8 +1,10 @@
 ---
-# Proxmox API target and node. The real values (including the API token)
-# live in the gitignored playbooks/vars/vars_priv.yml, loaded by the
-# playbook via vars_files.
-vm_template_prox_ip: 1.2.3.4
+# Proxmox API target and node. Credentials are not role vars: the tasks
+# read them from the same PROXMOX_* env vars the dynamic inventory plugin
+# uses (PROXMOX_USER plus PROXMOX_TOKEN_ID/PROXMOX_TOKEN_SECRET, or
+# PROXMOX_PASSWORD).
+# PVE API endpoint — same as the dynamic inventory url (port 8006).
+vm_template_prox_ip: zeus.vanderhoevenlaan.nl
 vm_template_prox_host: nodename
 
 # Host the cloud images are downloaded to and cleaned up from: the Proxmox
@@ -17,11 +19,6 @@ vm_template_vm_cpu: x86-64-v2
 vm_template_vm_bios: ovmf
 vm_template_vm_machine: q35
 vm_template_vm_storage_location: ssd
-
-vm_template_api_username: "deploy@pve"
-# Placeholder secret values; the real ones live in vars_priv.yml.
-vm_template_api_token_id: "tokenid"
-vm_template_api_token_secret: "tokensecret"
 
 vm_template_public_keys: "/folder/with/public_keys/"
 

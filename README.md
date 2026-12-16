@@ -45,9 +45,9 @@ ansible-playbook -i inventories/production/hosts.yml playbooks/vm_template.yml
   `true`/`false` instead of `yes`/`no`.
 - Role variables are prefixed with the role name (`vector_*`,
   `update_servers_*`, …); overridable values live in `defaults/main.yml`.
-- No plaintext secrets in git: `vm_template` loads the gitignored
-  `playbooks/vars/vars_priv.yml` via `vars_files` (the play fails
-  immediately without it, so placeholders are never used).
+- No plaintext secrets in git: `vm_template` takes its Proxmox credentials
+  from the `PROXMOX_*` environment variables — the same ones the dynamic
+  inventory plugin uses — so nothing secret is committed.
 - Comments: clear, directive, short — see `AGENTS.md`.
 - `yamllint .` and `ansible-lint` are expected to pass clean (configs at the
   repo root).

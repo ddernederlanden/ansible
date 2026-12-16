@@ -11,13 +11,15 @@
     - python3-proxmoxer
   delegate_to: localhost
 
+# Credentials: the same PROXMOX_* env vars the dynamic inventory plugin
+# uses. 'omit' when unset lets the module's own env fallback apply (and
+# fail loudly on the missing required api_user).
 - name: Remove existing cloud image
   community.proxmox.proxmox_kvm:
     api_host: "{{ vm_template_prox_ip }}"
-    api_user: "{{ vm_template_api_username }}"
-    # api_password: '{{ api_passwd }}'
-    api_token_id: "{{ vm_template_api_token_id }}"
-    api_token_secret: "{{ vm_template_api_token_secret }}"
+    api_user: "{{ lookup('ansible.builtin.env', 'PROXMOX_USER') | default(omit, true) }}"
+    api_token_id: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_ID') | default(omit, true) }}"
+    api_token_secret: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_SECRET') | default(omit, true) }}"
     vmid: "{{ item.vm_id }}"
     state: absent
   loop: "{{ vm_template_template_defs }}"
@@ -44,11 +46,10 @@
 - name: Create new VM template from cloud-init image
   community.proxmox.proxmox_kvm:
     api_host: "{{ vm_template_prox_ip }}"
+    api_user: "{{ lookup('ansible.builtin.env', 'PROXMOX_USER') | default(omit, true) }}"
+    api_token_id: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_ID') | default(omit, true) }}"
+    api_token_secret: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_SECRET') | default(omit, true) }}"
     node: "{{ vm_template_prox_host }}"
-    api_user: "{{ vm_template_api_username }}"
-    # api_password: '{{ api_passwd }}'
-    api_token_id: "{{ vm_template_api_token_id }}"
-    api_token_secret: "{{ vm_template_api_token_secret }}"
     name: "{{ item.template_name }}"
     vmid: "{{ item.vm_id }}"
     bios: "{{ vm_template_vm_bios }}"

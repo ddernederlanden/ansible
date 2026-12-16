@@ -16,10 +16,11 @@ present in the inventory you run with.
 - `community.proxmox` collection (see `requirements.yml`).
 - Python deps on the controller (`python3-apt`, `python3-pip`,
   `python3-proxmoxer`) — the role installs them via apt on localhost.
-- Real Proxmox credentials in `playbooks/vars/vars_priv.yml` (gitignored).
-  Copy the keys from `roles/vm_template/defaults/main.yml` and fill in the
-  real values. Without that file the play fails immediately — deliberately,
-  so the placeholder token is never used.
+- Proxmox credentials from the environment, exactly like the dynamic
+  inventory plugin gets them: `PROXMOX_USER` plus `PROXMOX_TOKEN_ID` /
+  `PROXMOX_TOKEN_SECRET` (or `PROXMOX_PASSWORD`). The tasks resolve them
+  from the env; no secrets file, nothing secret in git. Without them the
+  play fails immediately on the missing `api_user` argument.
 
 ## Usage
 

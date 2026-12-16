@@ -19,9 +19,9 @@ Clear, directive, short. No bloat:
   `handlers/`, `templates/`, `files/`, `meta/` — only create the subdirs a
   role actually needs).
 - Variables: role-prefixed (`vector_*`, `update_servers_*`, …); overridable
-  values in `defaults/main.yml`. No plaintext secrets in git — the
-  `vm_template` playbook loads the gitignored `playbooks/vars/vars_priv.yml`
-  via `vars_files`.
+  values in `defaults/main.yml`. No plaintext secrets in git — `vm_template`
+  takes Proxmox credentials from the `PROXMOX_*` environment variables, the
+  same source the dynamic inventory plugin uses.
 - Style: FQCN module names, snake_case, `name:` on every task/handler;
   `true`/`false` instead of `yes`/`no`.
 - Inventory: one production tree at `inventories/production/` (dynamic

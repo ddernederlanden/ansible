@@ -2,5 +2,3 @@
 exclude_paths:
   - .ansible/
   - .render_tmp/
-  # Operator-provided runtime config (gitignored): never lint as repo code.
-  - playbooks/vars/
