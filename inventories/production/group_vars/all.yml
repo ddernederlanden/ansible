@@ -9,15 +9,15 @@ ansible_user: root
 # README) so the accounts keep the same IDs on every machine.
 users_accounts_base:
   - name: ansible
-    uid: 900
-    gid: 900
+    uid: 2000
+    gid: 2000
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
     ssh_from: 10.26.8.20
     sudo: nopasswd
     state: present
   - name: david
-    uid: 901
-    gid: 901
+    uid: 2001
+    gid: 2001
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
     sudo: true
     login_passwd: true

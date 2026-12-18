@@ -39,10 +39,9 @@
       - entry.gid is not defined
         or users_pinned_gid_min <= entry.gid | int <= users_pinned_gid_max
     fail_msg: >-
-      Pinned uid/gid for {{ entry.name }} must stay inside the pinned range
-      (uid {{ users_pinned_uid_min }}-{{ users_pinned_uid_max }},
-      gid {{ users_pinned_gid_min }}-{{ users_pinned_gid_max }}), outside the
-      automatic allocation range.
+      Pinned uid/gid for {{ entry.name }} must stay inside the reserved
+      pinned range (uid {{ users_pinned_uid_min }}-{{ users_pinned_uid_max }},
+      gid {{ users_pinned_gid_min }}-{{ users_pinned_gid_max }}).
     quiet: true
   when: entry.state | default('present') == 'present'
   loop: "{{ users_effective }}"

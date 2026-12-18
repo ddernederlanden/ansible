@@ -19,11 +19,11 @@ users_shell_default: /bin/bash
 # clean up).
 users_remove_home_on_delete: true
 
-# Range of IDs a declared user may pin (uid/gid). The defaults match Debian's
-# system ID range, outside the 1000+ range where regular accounts are
-# auto-assigned, so pinned IDs stay uniform across machines and can never be
-# handed out to a future auto-created account.
-users_pinned_uid_min: 100
-users_pinned_uid_max: 999
-users_pinned_gid_min: 100
-users_pinned_gid_max: 999
+# Range of IDs a declared user may pin (uid/gid). A reserved block above the
+# auto-assign start: Debian hands out regular user IDs from 1000 upward,
+# taking the first free one, so auto-assignment only reaches this block
+# after ~1000 auto-created accounts, which will not happen on these hosts.
+users_pinned_uid_min: 2000
+users_pinned_uid_max: 2999
+users_pinned_gid_min: 2000
+users_pinned_gid_max: 2999
