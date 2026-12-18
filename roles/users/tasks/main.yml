@@ -37,15 +37,42 @@
     state: "{{ entry.state | default('present') }}"
     shell: "{{ entry.shell | default(users_shell_default) }}"
     home: "{{ entry.home | default(omit) }}"
-    groups: "{{ entry.groups | default(omit) }}"
+    groups: "{{ ((entry.groups | default([])) + (['sudo'] if (entry.sudo | default(false)) == true else [])) or omit }}"
     remove: "{{ users_remove_home_on_delete }}"
     comment: "{{ entry.comment | default(omit) }}"
     password: "{{ entry.password | default('' if entry.login_passwd | default(false) else omit) }}"
     update_password: "{{ entry.update_password | default('on_create' if entry.login_passwd | default(false) else omit) }}"
+    password_lock: "{{ true if (not (entry.login_passwd | default(false))) and (entry.password is not defined) else omit }}"
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
     label: "{{ entry.name }}"
+
+- name: Read the current password state for re-enabled users
+  ansible.builtin.command: "passwd -S {{ entry.name }}"
+  register: users_pw_state
+  changed_when: false
+  failed_when: false
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.login_passwd | default(false)
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+    index_var: pw_idx
+
+- name: Return re-enabled users to the never-set password state
+  ansible.builtin.command: "usermod -p '' {{ entry.name }}"
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.login_passwd | default(false)
+    - (users_pw_state.results[pw_idx].stdout | default('')).split()[1:2] == ['L']
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+    index_var: pw_idx
 
 - name: Ensure the .ssh directory for present users
   ansible.builtin.file:
@@ -85,7 +112,7 @@
     validate: "visudo -cf %s"
   when:
     - entry.state | default('present') == 'present'
-    - entry.sudo | default(false)
+    - (entry.sudo | default(false)) == 'nopasswd'
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
@@ -95,7 +122,7 @@
   ansible.builtin.file:
     path: "/etc/sudoers.d/{{ entry.name }}"
     state: absent
-  when: not (entry.state | default('present') == 'present' and entry.sudo | default(false))
+  when: not (entry.state | default('present') == 'present' and (entry.sudo | default(false)) == 'nopasswd')
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
