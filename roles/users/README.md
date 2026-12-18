@@ -23,13 +23,15 @@ Entry schema:
 - name: david                    # required; also the sudoers.d filename
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
-  groups: [sudo]                 # optional; sudo group = password prompt
-  login_passwd: true             # optional; human flow: empty on create, set own password at first login
+  groups: [docker]               # optional; generic supplementary groups (sudo uses the toggle below)
+  sudo: true                     # optional; true = sudo group (password sudo);
+                                 #   nopasswd = NOPASSWD drop-in; false/omitted = none
+  login_passwd: true             # optional; human flow: empty on create, set own password
+                                 #   at first login; false/omitted locks the password
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
   comment: David                 # optional; GECOS field
-  sudo: true                     # optional; /etc/sudoers.d/<name> NOPASSWD drop-in
   state: present                 # present | absent (default present)
 ```
 
@@ -38,14 +40,20 @@ Key files: reference them with
 because lookups resolve relative to the playbook directory (`playbooks/`),
 not the repo root.
 
-## Sudo: two mechanisms
+## Sudo: one toggle, two modes
 
-- `sudo: true`: `/etc/sudoers.d/<name>` NOPASSWD drop-in (visudo-validated,
+- `sudo: nopasswd`: `/etc/sudoers.d/<name>` NOPASSWD drop-in (visudo-validated,
   mode 0440). Needed for the automation user (Semaphore cannot enter a
   password); use sparingly for humans.
-- `groups: [sudo]`: sudo group membership; sudo asks for the user's own
-  password. Safer default for humans; combine with `login_passwd`
-  below so they can set that password themselves.
+- `sudo: true`: sudo group membership; sudo asks for the user's own password.
+  Safer default for humans; combine with `login_passwd` below so they can set
+  that password themselves.
+- `sudo: false` / omitted: no sudo.
+
+`groups: [sudo]` still works as a low-level escape hatch (it grants the same
+membership), but prefer the `sudo` toggle — `groups` is for everything else
+(docker, audio, …). A consistency assert refuses password-based sudo (the
+`sudo: true` toggle or `groups: [sudo]`) when there is no password mechanism.
 
 ## Human users: self-service password (`login_passwd`)
 
@@ -64,23 +72,24 @@ with an explicit `password` / `update_password`).
   their own password (state NP → P) and automation never sees it. Silent
   once set. Only interactive login shells trigger it; non-interactive shells
   (ansible) do not read profile.d.
-- No sudoers rule: sudo comes only from `groups: [sudo]`, so it requires the
-  password the user set. There is no NOPASSWD bypass: a stolen SSH key alone
-  does not yield root (key login with an empty hash works, but sudo needs the
-  password).
+- No sudoers rule: sudo comes only from the `sudo: true` toggle (sudo group),
+  so it requires the password the user set. There is no NOPASSWD bypass: a
+  stolen SSH key alone does not yield root (key login with an empty hash
+  works, but sudo needs the password).
 - sshd: keep `PermitEmptyPasswords no` (the default), which blocks empty-
   password SSH login. Verified in docker: key login works with an empty hash;
   empty or arbitrary passwords are denied; the correct password works after
   setup. The empty-hash window is console-only (pam), never SSH.
 - Toggle semantics: `login_passwd: true` provisions the flow **at create
-  time only** (`update_password: on_create`). Flipping it to `false` later
-  removes the login hook but does **not** remove a password the user has
-  already set (the role never overwrites existing passwords), and
-  `groups: [sudo]` keeps asking for it. Dropping the sudo password
-  requirement therefore means dropping `groups: [sudo]` (or switching to
-  the `sudo: true` NOPASSWD drop-in); locking an account outright (no
-  password at all) requires an explicit `password: '!'` — destructive, so
-  it is never done implicitly.
+  time only** (`update_password: on_create`), so routine reruns never reset a
+  password the user has set. `login_passwd: false` / omitted **locks** the
+  password (`password_lock: true`, i.e. `usermod -L`): key login keeps
+  working, password/console login and sudo stop. Re-enabling (`false` →
+  `true`) brings the account back to the **never-set** state (empty hash,
+  NP): the role clears a locked password rather than restoring the old one,
+  so the hook fires and the user can set a fresh password as if it was never
+  set. The clear only happens while the password is locked, so a password a
+  user has already chosen is never wiped by a routine run.
 - Console: once the password is set (state P), the user can also log in on
   the physical/VM console (pam_unix), not just via SSH. SSH *password*
   logins additionally need sshd `PasswordAuthentication yes` (Debian

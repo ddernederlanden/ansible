@@ -9,10 +9,10 @@ users_accounts_base:
   - name: ansible
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
     ssh_from: 10.26.8.20
-    sudo: true
+    sudo: nopasswd
     state: present
   - name: david
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
-    groups: [sudo]
+    sudo: true
     login_passwd: true
     state: present
