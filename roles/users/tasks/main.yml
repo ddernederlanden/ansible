@@ -101,10 +101,10 @@
     loop_var: entry
     label: "{{ entry.name }}"
 
-- name: Manage the first-login password hook for flagged users
+- name: Manage the login password hook for users with login_passwd
   ansible.builtin.template:
-    src: firstlogin_passwd.sh.j2
-    dest: "/etc/profile.d/users-firstlogin-{{ entry.name }}.sh"
+    src: login_passwd.sh.j2
+    dest: "/etc/profile.d/users-login-passwd-{{ entry.name }}.sh"
     owner: root
     group: root
     mode: "0644"
@@ -116,9 +116,9 @@
     loop_var: entry
     label: "{{ entry.name }}"
 
-- name: Remove the first-login password hook when no longer flagged
+- name: Remove the login password hook when no longer enabled
   ansible.builtin.file:
-    path: "/etc/profile.d/users-firstlogin-{{ entry.name }}.sh"
+    path: "/etc/profile.d/users-login-passwd-{{ entry.name }}.sh"
     state: absent
   when: not (entry.state | default('present') == 'present' and entry.login_passwd | default(false))
   loop: "{{ users_effective }}"
