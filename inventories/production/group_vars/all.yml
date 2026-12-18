@@ -14,5 +14,5 @@ users_accounts_base:
   - name: david
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
     groups: [sudo]
-    first_login_passwd: true
+    login_passwd: true
     state: present
