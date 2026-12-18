@@ -31,27 +31,6 @@
     loop_var: entry
     label: "{{ entry.name }}"
 
-- name: Refuse password-based sudo without a password mechanism
-  ansible.builtin.assert:
-    that:
-      - >-
-        not (entry.state | default('present') == 'present'
-             and ((entry.sudo | default(false)) == true
-                  or 'sudo' in (entry.groups | default([])))
-             and not (entry.login_passwd | default(false)
-                      or entry.password is defined
-                      or (entry.sudo | default(false)) == 'nopasswd'))
-    fail_msg: >-
-      User {{ entry.name }} would get password-based sudo (the sudo group)
-      but has no password mechanism (login_passwd, an explicit password, or
-      a NOPASSWD drop-in); sudo would demand a password that can never be
-      set (locked account) or provided (empty hash).
-    quiet: true
-  loop: "{{ users_effective }}"
-  loop_control:
-    loop_var: entry
-    label: "{{ entry.name }}"
-
 - name: Ensure declared users (create or remove per declared state)
   ansible.builtin.user:
     name: "{{ entry.name }}"

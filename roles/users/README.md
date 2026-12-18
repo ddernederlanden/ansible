@@ -52,8 +52,10 @@ not the repo root.
 
 `groups: [sudo]` still works as a low-level escape hatch (it grants the same
 membership), but prefer the `sudo` toggle — `groups` is for everything else
-(docker, audio, …). A consistency assert refuses password-based sudo (the
-`sudo: true` toggle or `groups: [sudo]`) when there is no password mechanism.
+(docker, audio, …). There is no guard here on purpose: pairing password-based
+sudo with an account that has no password mechanism just yields a sudo that
+user cannot use until they have a password — a declaration bug to fix, not a
+safety failure worth blocking a run over.
 
 ## Human users: self-service password (`login_passwd`)
 
