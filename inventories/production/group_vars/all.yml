@@ -5,13 +5,19 @@ ansible_user: root
 # group_vars/<group>.yml or host_vars/<host>.yml (keyed by name).
 # Key lookups resolve relative to the playbook directory, hence
 # playbook_dir/../public_keys.
+# uid/gid are pinned inside the users role's pinned range (see the role
+# README) so the accounts keep the same IDs on every machine.
 users_accounts_base:
   - name: ansible
+    uid: 2000
+    gid: 2000
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
     ssh_from: 10.26.8.20
     sudo: nopasswd
     state: present
   - name: david
+    uid: 2001
+    gid: 2001
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
     sudo: true
     login_passwd: true

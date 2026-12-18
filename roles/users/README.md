@@ -32,6 +32,12 @@ Entry schema:
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
   comment: David                 # optional; GECOS field
+  uid: 2001                      # optional; pinned uid, inside the pinned
+                                 #   range (defaults 2000-2999)
+  gid: 2001                      # optional; pinned primary group gid, same
+                                 #   range; the group is created with this gid
+  group: staff                   # optional; primary group name (default:
+                                 #   the login group useradd creates, gid = uid)
   state: present                 # present | absent (default present)
 ```
 
@@ -39,6 +45,26 @@ Key files: reference them with
 `lookup('ansible.builtin.file', playbook_dir + '/../public_keys/<file>.pub')`
 because lookups resolve relative to the playbook directory (`playbooks/`),
 not the repo root.
+
+## Pinned uid/gid
+
+Declared users can pin their uid and primary group gid so the same account
+gets the same IDs on every machine (one identity for `david` everywhere,
+useful for backups, file sharing, and audits):
+
+- `uid` / `gid`: optional per entry. `gid` implies a primary group named
+  after the user unless `group` names one; the role ensures the group exists
+  with the pinned gid before creating or updating the user.
+- Range: pinned IDs must stay inside `users_pinned_uid_min..users_pinned_uid_max`
+  (default 2000-2999) and the matching gid range. The block sits above the
+  point where regular accounts are auto-assigned (Debian takes the first
+  free ID from 1000 upward), so auto-assignment only reaches it after
+  ~1000 auto-created accounts. A declaration outside the range fails the
+  run before any change.
+- Migration caveat: re-pinning an account that already exists changes its ID
+  but does not rewrite file ownership. Prefer declaring the pin before the
+  account exists (fresh VM); otherwise delete and recreate, or chown the
+  files left under the old ID by hand.
 
 ## Sudo: one toggle, two modes
 
@@ -164,3 +190,7 @@ credentials, then switch `ansible_user` in `group_vars/all.yml` to
 | `users_home_base` | `/home` | Home base for users without `home` |
 | `users_shell_default` | `/bin/bash` | Default shell |
 | `users_remove_home_on_delete` | `true` | `state: absent` also removes the home |
+| `users_pinned_uid_min` | `2000` | Lowest allowed pinned uid |
+| `users_pinned_uid_max` | `2999` | Highest allowed pinned uid |
+| `users_pinned_gid_min` | `2000` | Lowest allowed pinned gid |
+| `users_pinned_gid_max` | `2999` | Highest allowed pinned gid |

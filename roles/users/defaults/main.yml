@@ -18,3 +18,12 @@ users_shell_default: /bin/bash
 # state: absent also removes the home directory (review answer: delete should
 # clean up).
 users_remove_home_on_delete: true
+
+# Range of IDs a declared user may pin (uid/gid). A reserved block above the
+# auto-assign start: Debian hands out regular user IDs from 1000 upward,
+# taking the first free one, so auto-assignment only reaches this block
+# after ~1000 auto-created accounts, which will not happen on these hosts.
+users_pinned_uid_min: 2000
+users_pinned_uid_max: 2999
+users_pinned_gid_min: 2000
+users_pinned_gid_max: 2999

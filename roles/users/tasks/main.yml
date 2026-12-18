@@ -31,12 +31,45 @@
     loop_var: entry
     label: "{{ entry.name }}"
 
+- name: Refuse pinned uid/gid outside the pinned range
+  ansible.builtin.assert:
+    that:
+      - entry.uid is not defined
+        or users_pinned_uid_min <= entry.uid | int <= users_pinned_uid_max
+      - entry.gid is not defined
+        or users_pinned_gid_min <= entry.gid | int <= users_pinned_gid_max
+    fail_msg: >-
+      Pinned uid/gid for {{ entry.name }} must stay inside the reserved
+      pinned range (uid {{ users_pinned_uid_min }}-{{ users_pinned_uid_max }},
+      gid {{ users_pinned_gid_min }}-{{ users_pinned_gid_max }}).
+    quiet: true
+  when: entry.state | default('present') == 'present'
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
+- name: Ensure the declared primary group exists (name and optional pinned gid)
+  ansible.builtin.group:
+    name: "{{ entry.group | default(entry.name) }}"
+    gid: "{{ entry.gid | default(omit) }}"
+    state: present
+  when:
+    - entry.state | default('present') == 'present'
+    - entry.group is defined or entry.gid is defined
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry.name }}"
+
 - name: Ensure declared users (create or remove per declared state)
   ansible.builtin.user:
     name: "{{ entry.name }}"
     state: "{{ entry.state | default('present') }}"
     shell: "{{ entry.shell | default(users_shell_default) }}"
     home: "{{ entry.home | default(omit) }}"
+    uid: "{{ entry.uid | default(omit) }}"
+    group: "{{ entry.group | default(entry.name if entry.gid is defined else omit) }}"
     groups: "{{ ((entry.groups | default([])) + (['sudo'] if (entry.sudo | default(false)) == true else [])) or omit }}"
     remove: "{{ users_remove_home_on_delete }}"
     comment: "{{ entry.comment | default(omit) }}"
@@ -68,6 +101,9 @@
     - entry.state | default('present') == 'present'
     - entry.login_passwd | default(false)
     - (users_pw_state.results[pw_idx].stdout | default('')).split()[1:2] == ['L']
+  # Only runs while the password state is L (see when); usermod always
+  # changes it in that state.
+  changed_when: true
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
