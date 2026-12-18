@@ -24,7 +24,7 @@ Entry schema:
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
   groups: [sudo]                 # optional; sudo group = password prompt
-  first_login_passwd: true       # optional; human flow: set own password at first login
+  login_passwd: true             # optional; human flow: empty on create, set own password at first login
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   home: /home/david              # optional; default /home/<name>
@@ -44,10 +44,10 @@ not the repo root.
   mode 0440). Needed for the automation user (Semaphore cannot enter a
   password); use sparingly for humans.
 - `groups: [sudo]`: sudo group membership; sudo asks for the user's own
-  password. Safer default for humans; combine with `first_login_passwd`
+  password. Safer default for humans; combine with `login_passwd`
   below so they can set that password themselves.
 
-## Human users: self-service password (`first_login_passwd`)
+## Human users: self-service password (`login_passwd`)
 
 Automation must not handle passwords, and a locked account cannot set its own
 password (`passwd` demands the old one). Flagged users therefore get an
@@ -58,7 +58,9 @@ with an explicit `password` / `update_password`).
 
 - Login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the state
   is L/NP, an interactive login prints a hint and runs plain `passwd` as the
-  user. With an empty hash PAM asks for no current password, so the user sets
+  user. The hook is scoped to the declaring user (`id -un` guard inside the
+  script), so other users — e.g. the `ansible` automation user — are never
+  prompted by it. With an empty hash PAM asks for no current password, so the user sets
   their own password (state NP → P) and automation never sees it. Silent
   once set. Only interactive login shells trigger it; non-interactive shells
   (ansible) do not read profile.d.
@@ -70,6 +72,19 @@ with an explicit `password` / `update_password`).
   password SSH login. Verified in docker: key login works with an empty hash;
   empty or arbitrary passwords are denied; the correct password works after
   setup. The empty-hash window is console-only (pam), never SSH.
+- Toggle semantics: `login_passwd: true` provisions the flow **at create
+  time only** (`update_password: on_create`). Flipping it to `false` later
+  removes the login hook but does **not** remove a password the user has
+  already set (the role never overwrites existing passwords), and
+  `groups: [sudo]` keeps asking for it. Dropping the sudo password
+  requirement therefore means dropping `groups: [sudo]` (or switching to
+  the `sudo: true` NOPASSWD drop-in); locking an account outright (no
+  password at all) requires an explicit `password: '!'` — destructive, so
+  it is never done implicitly.
+- Console: once the password is set (state P), the user can also log in on
+  the physical/VM console (pam_unix), not just via SSH. SSH *password*
+  logins additionally need sshd `PasswordAuthentication yes` (Debian
+  default); this role does not change sshd config.
 
 Flow: first login with the SSH key → hook prompts → user sets their own
 password → sudo group works with that password.

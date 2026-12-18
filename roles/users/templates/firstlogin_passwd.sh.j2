@@ -1,7 +1,10 @@
-# Managed by Ansible (roles/users): prompts the user to set their own password
-# on first login (needed for sudo). Silent once a password is set. Only runs
-# in interactive login shells.
-if passwd -S "$(id -un)" 2>/dev/null | awk '{exit ($2 == "L" || $2 == "NP") ? 0 : 1}'; then
-    echo "First login: set your own password (needed for sudo)."
-    passwd
+# Managed by Ansible (roles/users): prompts {{ entry.name }} to set their
+# own password on first login (needed for sudo). Silent once a password is
+# set. Only runs in interactive login shells, and only for the user that
+# declared this hook (automation users are never prompted).
+if [ "$(id -un)" = "{{ entry.name }}" ]; then
+    if passwd -S "$(id -un)" 2>/dev/null | awk '{exit ($2 == "L" || $2 == "NP") ? 0 : 1}'; then
+        echo "First login: set your own password (needed for sudo)."
+        passwd
+    fi
 fi
