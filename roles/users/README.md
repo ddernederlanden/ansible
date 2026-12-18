@@ -56,7 +56,7 @@ on_create`, so reruns never reset a password the user has set. Both are
 applied automatically for flagged users (an entry may still override them
 with an explicit `password` / `update_password`).
 
-- Login hook (`/etc/profile.d/users-firstlogin-<name>.sh`): while the state
+- Login hook (`/etc/profile.d/users-login-passwd-<name>.sh`): while the state
   is L/NP, an interactive login prints a hint and runs plain `passwd` as the
   user. The hook is scoped to the declaring user (`id -un` guard inside the
   script), so other users — e.g. the `ansible` automation user — are never
