@@ -19,7 +19,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   | `update_servers.yml` | `update_servers` | apt/dnf upgrades + conditional reboot |
   | `update_unsloth.yml` | `update_unsloth` | Update Unsloth Studio on the ai-agent host |
   | `vm_template.yml` | `vm_template` | Build Proxmox VM templates from cloud images |
-  | `users.yml` | `users` | Reconcile declared users (accounts, keys, sudo) |
+  | `users.yml` | `users` | Reconcile declared users (accounts, keys, groups, sudo, shell access) |
 
 - `roles/<name>/`: standard role layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).

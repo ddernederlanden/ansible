@@ -23,13 +23,17 @@ Entry schema:
 - name: david                    # required; also the sudoers.d filename
   ssh_keys:                      # optional; omit to leave authorized_keys alone;
     - "ssh-rsa AAAA... user@host"  # a single key string or a list of keys is fine
-  groups: [docker]               # optional; generic supplementary groups (sudo uses the toggle below)
+  groups: [docker]               # optional; supplementary groups; the role owns the
+                                 #   full list (see Group ownership below)
   sudo: true                     # optional; true = sudo group (password sudo);
                                  #   nopasswd = NOPASSWD drop-in; false/omitted = none
   login_passwd: true             # optional; human flow: empty on create, set own password
                                  #   at first login; false/omitted locks the password
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
+  login: true                    # optional; false = account present but no
+                                 #   shell access (shell pinned to
+                                 #   users_shell_nologin); wins over shell
   home: /home/david              # optional; default /home/<name>
   comment: David                 # optional; GECOS field
   uid: 2001                      # optional; pinned uid, inside the pinned
@@ -76,12 +80,56 @@ useful for backups, file sharing, and audits):
   that password themselves.
 - `sudo: false` / omitted: no sudo.
 
-`groups: [sudo]` still works as a low-level escape hatch (it grants the same
-membership), but prefer the `sudo` toggle — `groups` is for everything else
-(docker, audio, …). There is no guard here on purpose: pairing password-based
+The toggle fully owns sudo access, including the group membership: `sudo: true`
+adds the user to the `sudo` group; every other mode makes sure the user is
+not in it (a membership left over from an earlier `sudo: true` run or a
+manual `gpasswd` is removed again, because the role hands the user module
+the full managed group list; see Group ownership below). `sudo: nopasswd`
+also does not keep a membership: the drop-in grants sudo on its own.
+
+There is no guard here on purpose: pairing password-based
 sudo with an account that has no password mechanism just yields a sudo that
 user cannot use until they have a password — a declaration bug to fix, not a
 safety failure worth blocking a run over.
+
+## Group ownership
+
+For declared users the role owns the entire supplementary group list: it
+hands the user module `entry.groups` plus `sudo` when the toggle grants it,
+and the module replaces the list (`append` is not set). Consequences:
+
+- Groups added by hand on the host (or left over from an earlier
+  declaration) are removed on the next run. Declare what a user needs in
+  `groups`; the role makes the host match.
+- Flipping a toggle reconciles membership in one step: `sudo: false` drops
+  the sudo membership together with any other undeclared group.
+- An entry without `groups` and without `sudo: true` gets an empty list:
+  every supplementary group is removed (the primary group never is).
+- The primary group is managed by `uid`/`gid`/`group`, never by this list.
+- A declared group that does not exist fails the run (the user module
+  validates), so typos are caught before any change.
+
+`groups: [sudo]` works as a low-level way to keep the membership (it is
+part of the managed list), but prefer the `sudo` toggle: it documents intent
+and pairs with the password flow.
+
+## Shell access (`login`)
+
+`login: false` keeps the account but denies shell access: the role pins the
+shell to `users_shell_nologin` (`/usr/sbin/nologin`), whatever `shell` says.
+This is the shape of a samba-only, backup, or service account: the unix
+account (uid, gid, groups, home) exists for file ownership and service
+authentication, but no interactive or SSH login can get a shell with it.
+
+- Wins over `shell`: an entry declaring both gets the nologin shell.
+- Everything else is still managed as declared (keys, groups, drop-in); a
+  rendered key simply cannot open a shell. The `login_passwd` hook is
+  pointless in combination (no interactive shell sources profile.d), so
+  leave it off and the password stays locked.
+- Re-enabling: set `login: true` (or drop the key) and declare the wanted
+  `shell`; the next run reconciles the account back.
+- Offboarding: `login: false` is the "disable first" step from Deletion
+  below, then delete with `state: absent` when confident.
 
 ## Human users: self-service password (`login_passwd`)
 
@@ -162,8 +210,8 @@ Safety property: removing the entry first does nothing (the role never
 touches undeclared users), so deletion always goes through `state: absent`
 first.
 
-Offboarding option: disable first (`shell: /usr/sbin/nologin`, empty
-`ssh_keys`), run, then delete with `state: absent` when confident.
+Offboarding option: disable first (`login: false`, empty `ssh_keys`), run,
+then delete with `state: absent` when confident.
 
 ## Safety
 
@@ -189,8 +237,83 @@ credentials, then switch `ansible_user` in `group_vars/all.yml` to
 | `users_protected` | `[]` | Extra never-remove users |
 | `users_home_base` | `/home` | Home base for users without `home` |
 | `users_shell_default` | `/bin/bash` | Default shell |
+| `users_shell_nologin` | `/usr/sbin/nologin` | Shell pinned for `login: false` users |
 | `users_remove_home_on_delete` | `true` | `state: absent` also removes the home |
 | `users_pinned_uid_min` | `2000` | Lowest allowed pinned uid |
 | `users_pinned_uid_max` | `2999` | Highest allowed pinned uid |
 | `users_pinned_gid_min` | `2000` | Lowest allowed pinned gid |
 | `users_pinned_gid_max` | `2999` | Highest allowed pinned gid |
+
+## Tested (docker)
+
+2026-12-19: end-to-end in a `debian:13` (trixie) docker container, connection
+plugin `community.docker.docker`, covering full group-list ownership, the
+sudo toggle, and the `login` toggle:
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | Create `sudo: true`, `sudo: nopasswd`, `login: false`, plain, and `groups`+`sudo: true` users | memberships, shells, and drop-ins as declared; `login: false` gets `/usr/sbin/nologin`; primary groups intact |
+| 2 | Rerun (idempotency) | `changed=0` |
+| 3 | Manual drift (sudo plus extra `testgrp`/`audio` memberships) on every user, then flip `sudo: true` to `false` | every undeclared membership removed by the single user-module task; declared groups kept |
+| 4 | Flip `sudo: nopasswd` to `false` with a drifted sudo membership | drop-in and membership removed; rerun `changed=0` |
+| 5 | Empty managed list (no `groups`, no `sudo: true`) on a user with a drifted group | every supplementary group removed, primary kept; rerun `changed=0` |
+| 6 | Flip `login: false` back to `true` with a declared `shell` | shell reconciled to the declaration |
+| 7 | `login: false` together with `shell: /bin/sh` | nologin wins |
+| 8 | `state: absent` on a `login: false` user | user and home removed |
+| 9 | Declared group that does not exist | run fails with "Group ... does not exist", nothing changed |
+
+Reproducing (from the repo root; the `docker` python library on the
+controller is required for the connection plugin):
+
+```
+docker build -t users-test-img -f - . <<'EOF'
+FROM debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3 sudo procps && rm -rf /var/lib/apt/lists/*
+EOF
+
+docker run -d --name users-test users-test-img sleep infinity
+sleep 2
+docker exec users-test groupadd testgrp
+
+cat > /tmp/users-test-inventory.yml <<'EOF'
+all:
+  hosts:
+    users-test:
+      ansible_connection: community.docker.docker
+      ansible_host: users-test
+      ansible_user: root
+  vars:
+    users_accounts:
+      - name: sudoer
+        uid: 2100
+        gid: 2100
+        sudo: true
+        state: present
+      - name: nopasswdguy
+        uid: 2101
+        gid: 2101
+        sudo: nopasswd
+        state: present
+      - name: smbonly
+        uid: 2102
+        gid: 2102
+        login: false
+        state: present
+      - name: plain
+        uid: 2103
+        gid: 2103
+        state: present
+      - name: grpy
+        uid: 2104
+        gid: 2104
+        groups: [testgrp]
+        sudo: true
+        state: present
+EOF
+
+ansible-playbook -i /tmp/users-test-inventory.yml playbooks/users.yml
+# flip the sudo/login toggles in the inventory and rerun to exercise the
+# removal paths; docker exec users-test id -nG <user> to inspect
+docker rm -f users-test
+```

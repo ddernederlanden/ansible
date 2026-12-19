@@ -15,6 +15,10 @@ users_home_base: /home
 # Shell for users without an explicit one.
 users_shell_default: /bin/bash
 
+# Shell pinned for users declaring login: false (account present, no shell
+# access); override if nologin lives elsewhere on the target.
+users_shell_nologin: /usr/sbin/nologin
+
 # state: absent also removes the home directory (review answer: delete should
 # clean up).
 users_remove_home_on_delete: true
