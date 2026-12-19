@@ -66,11 +66,20 @@
   ansible.builtin.user:
     name: "{{ entry.name }}"
     state: "{{ entry.state | default('present') }}"
-    shell: "{{ entry.shell | default(users_shell_default) }}"
+    # login: false pins the shell (account present, no shell access, e.g.
+    # samba-only); it wins over an explicit shell.
+    shell: >-
+      {{ users_shell_nologin if (entry.login | default(true)) == false
+      else (entry.shell | default(users_shell_default)) }}
     home: "{{ entry.home | default(omit) }}"
     uid: "{{ entry.uid | default(omit) }}"
     group: "{{ entry.group | default(entry.name if entry.gid is defined else omit) }}"
-    groups: "{{ ((entry.groups | default([])) + (['sudo'] if (entry.sudo | default(false)) == true else [])) or omit }}"
+    # The role owns the full supplementary group list of declared users:
+    # declared groups plus sudo when the toggle grants it. append is not set,
+    # so the module replaces the list: undeclared groups and stale sudo
+    # memberships are removed (an empty list removes every supplementary
+    # group); the primary group is untouched.
+    groups: "{{ (entry.groups | default([])) + (['sudo'] if (entry.sudo | default(false)) == true else []) }}"
     remove: "{{ users_remove_home_on_delete }}"
     comment: "{{ entry.comment | default(omit) }}"
     password: "{{ entry.password | default('' if entry.login_passwd | default(false) else omit) }}"
