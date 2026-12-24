@@ -17,8 +17,8 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   | --- | --- | --- |
   | `docker_compose.yml` | `docker_compose` | Manage Docker Compose projects declared in `docker_compose_projects` |
   | `vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
-  | `update_servers.yml` | `update_servers` | apt/dnf upgrades + conditional reboot |
-  | `update_unsloth.yml` | `update_unsloth` | Update Unsloth Studio on the ai-agent host |
+  | `system_update.yml` | `system_update` | apt/dnf upgrades + conditional reboot |
+  | `unsloth.yml` | `unsloth` | Manage Unsloth Studio on the ai-agent host (unit, update, service, health) |
   | `vm_template.yml` | `vm_template` | Build Proxmox VM templates from cloud images |
   | `users.yml` | `users` | Reconcile declared users (accounts, keys, groups, sudo, shell access) |
 
@@ -30,7 +30,6 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 - `.github/workflows/ci.yml`: CI (lint + docker integration test).
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),
   `docker-compose.md` (compose deployment conventions),
-  `RESTRUCTURING_PLAN.md` (decision record for the repo restructure),
   `user-management-plan.md` (user management design & decisions).
 
 ## Usage
@@ -42,8 +41,8 @@ ansible-galaxy collection install -r requirements.yml
 # from the repo root:
 ansible-playbook -i inventories/production/proxmox.yml playbooks/docker_compose.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/vector.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/update_servers.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/system_update.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/unsloth.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
 ```
@@ -53,7 +52,7 @@ ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
 - FQCN module names, snake_case, a `name:` on every task/handler;
   `true`/`false` instead of `yes`/`no`.
 - Role variables are prefixed with the role name (`vector_*`,
-  `update_servers_*`, …); overridable values live in `defaults/main.yml`.
+  `system_update_*`, …); overridable values live in `defaults/main.yml`.
 - No plaintext secrets in git: `vm_template` takes its Proxmox credentials
   from the `PROXMOX_*` environment variables, the same ones the dynamic
   inventory plugin uses, so nothing secret is committed. Compose projects

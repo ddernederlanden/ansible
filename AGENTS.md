@@ -21,7 +21,7 @@ Clear, directive, short. No bloat:
   role actually needs).
 - Playbooks: a thin wrapper playbook file is named after its role
   (`playbooks/<role>.yml`).
-- Variables: role-prefixed (`vector_*`, `update_servers_*`, …); overridable
+- Variables: role-prefixed (`vector_*`, `system_update_*`, …); overridable
   values in `defaults/main.yml`. No plaintext secrets in git: `vm_template`
   takes Proxmox credentials from the `PROXMOX_*` environment variables, the
   same source the dynamic inventory plugin uses.

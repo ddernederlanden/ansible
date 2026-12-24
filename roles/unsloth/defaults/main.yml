@@ -1,0 +1,17 @@
+---
+unsloth_user: ai-agent
+unsloth_home: "/home/{{ unsloth_user }}"
+unsloth_bin: "{{ unsloth_home }}/.local/bin/unsloth"
+
+# systemd unit name; the role templates
+# /etc/systemd/system/<name>.service from templates/unsloth-studio.service.j2
+# and enables it, so the unit is owned by Ansible, not maintained by hand.
+unsloth_service: unsloth-studio
+
+# Launch args for `unsloth studio`, rendered into the unit's ExecStart.
+unsloth_studio_args: "--enable-tools -H 0.0.0.0"
+
+unsloth_force_restart: false
+
+# Official installer script; overridable (e.g. for testing against a stub).
+unsloth_installer_url: "https://unsloth.ai/install.sh"
