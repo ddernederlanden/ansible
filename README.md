@@ -30,7 +30,6 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 - `.github/workflows/ci.yml`: CI (lint + docker integration test).
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),
   `docker-compose.md` (compose deployment conventions),
-  `RESTRUCTURING_PLAN.md` (decision record for the repo restructure),
   `user-management-plan.md` (user management design & decisions).
 
 ## Usage
