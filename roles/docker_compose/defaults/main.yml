@@ -36,17 +36,3 @@ docker_compose_projects_base: /opt/compose
 # unique names. Per-app compose templates live in this role's
 # templates/<app>/ and are referenced from the project entry.
 docker_compose_projects: []
-
-# 1Password Connect, used by projects that declare onepassword_secrets.
-# The fetch runs on the Ansible controller (it holds the token and can
-# reach Connect; the target hosts are firewalled off from it), so the URL
-# must be reachable from there. From the Semaphore container on oss01 that
-# is http://10.26.8.20:8080.
-docker_compose_onepassword_url: ""
-
-# Vault granted to the Connect server; field_info resolves the name to an ID.
-docker_compose_onepassword_vault: ""
-
-# Never committed: read from the controller environment; the Semaphore
-# template sets OP_CONNECT_TOKEN.
-docker_compose_onepassword_token: "{{ lookup('env', 'OP_CONNECT_TOKEN') }}"

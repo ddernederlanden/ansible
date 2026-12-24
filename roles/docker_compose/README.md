@@ -24,7 +24,7 @@ Each entry in `docker_compose_projects`:
 | `compose_files` | no | `[]` | List of `{src, dest}`: compose files rendered as Jinja2 templates into `project_dir` |
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
-| `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller under `no_log`, empty values fail the run |
+| `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller by the shared `onepassword_secrets` library role under `no_log`, empty values fail the run |
 | `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories |
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
@@ -70,12 +70,12 @@ docker_compose_projects:
   written.
 - Projects can pull secrets from 1Password Connect instead of base64
   environment variables: declare `onepassword_secrets` entries
-  (`{item, field, env?}`); the role fetches each field with
-  `onepassword.connect.field_info` on the Ansible controller (which holds
+  (`{item, field, env?}`); the shared `onepassword_secrets` library role
+  fetches each field on the Ansible controller (which holds
   `OP_CONNECT_TOKEN` and can reach Connect; the target hosts are firewalled
-  off from it) and merges the values into the project's `.env`, overriding
-  same-named `env:` keys. Configure `docker_compose_onepassword_url` and
-  `docker_compose_onepassword_vault` (group_vars); an empty value fails the
+  off from it) and the values are merged into the project's `.env`,
+  overriding same-named `env:` keys. Configure `onepassword_secrets_url`
+  and `onepassword_secrets_vault` (group_vars); an empty value fails the
   run before anything is written.
 - For container-user readability without world-readable modes, match the
   file's group to the container user's gid (e.g. 1Password Connect's

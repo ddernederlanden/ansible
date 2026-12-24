@@ -26,6 +26,10 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
   Overridable config lives in `defaults/main.yml`. Per-app compose
   templates live under `roles/docker_compose/templates/<app>/`.
+- `roles/onepassword_secrets/`: library role (no playbook); fetches
+  declared secret fields from 1Password Connect into
+  `onepassword_secrets_values` for other roles to consume (docker_compose
+  uses it for its `onepassword_secrets` project key).
 - `tests/`: integration test harnesses (docker-based, run by CI).
 - `.github/workflows/ci.yml`: CI (lint + docker integration test).
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),

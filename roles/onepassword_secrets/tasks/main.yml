@@ -1,0 +1,73 @@
+---
+# Reset first: values from a previous include must not leak into this one.
+- name: Reset the fetched secrets fact
+  ansible.builtin.set_fact:
+    onepassword_secrets_values: {}
+  changed_when: false
+
+- name: Refuse secrets without Connect configuration
+  when: onepassword_secrets_items | length > 0
+  ansible.builtin.assert:
+    that:
+      - onepassword_secrets_url | length > 0
+      - onepassword_secrets_token | length > 0
+      - onepassword_secrets_vault | length > 0
+    fail_msg: >-
+      onepassword_secrets are declared, but the Connect configuration is
+      incomplete: set onepassword_secrets_url and
+      onepassword_secrets_vault, and provide OP_CONNECT_TOKEN in the
+      controller environment (Semaphore template).
+    quiet: true
+
+- name: Fetch the declared secrets from 1Password Connect
+  # The controller holds the token and can reach Connect (target hosts
+  # are firewalled off from it), so the fetch is delegated there.
+  onepassword.connect.field_info:
+    hostname: "{{ onepassword_secrets_url }}"
+    token: "{{ onepassword_secrets_token }}"
+    vault: "{{ onepassword_secrets_vault }}"
+    item: "{{ secret['item'] }}"
+    field: "{{ secret['field'] }}"
+  loop: "{{ onepassword_secrets_items }}"
+  loop_control:
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  register: onepassword_secrets_fields
+  delegate_to: localhost
+  become: false
+  no_log: true
+  changed_when: false
+  when: onepassword_secrets_items | length > 0
+
+# Both downstream tasks loop over the declarations (never the fetched
+# values) so the loop label cannot print a secret; values are read by
+# index.
+- name: Refuse empty secret values
+  ansible.builtin.assert:
+    that:
+      - onepassword_secrets_fields['results'][idx]['field']['value']
+        | default('') | length > 0
+    fail_msg: >-
+      1Password field {{ secret['field'] }} in item {{ secret['item'] }}
+      resolved to an empty value; check the item title and field label.
+    quiet: true
+  loop: "{{ onepassword_secrets_items }}"
+  loop_control:
+    index_var: idx
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  when: onepassword_secrets_items | length > 0
+
+- name: Combine the fetched values into the secrets fact
+  ansible.builtin.set_fact:
+    onepassword_secrets_values: >-
+      {{ onepassword_secrets_values
+         | combine({ secret['env'] | default(secret['field']):
+                     onepassword_secrets_fields['results'][idx]['field']['value'] }) }}
+  loop: "{{ onepassword_secrets_items }}"
+  loop_control:
+    index_var: idx
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  changed_when: false
+  when: onepassword_secrets_items | length > 0
