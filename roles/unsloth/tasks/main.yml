@@ -10,42 +10,64 @@
 - name: Check whether setfacl is available
   ansible.builtin.stat:
     path: /usr/bin/setfacl
-  register: update_unsloth_setfacl_check
+  register: unsloth_setfacl_check
 
 - name: Install the acl package (provides setfacl)
   ansible.builtin.apt:
     name: acl
     state: present
   become: true
-  when: not update_unsloth_setfacl_check.stat.exists
+  when: not unsloth_setfacl_check.stat.exists
+
+- name: Ensure the Unsloth Studio systemd unit is in place
+  ansible.builtin.template:
+    src: unsloth-studio.service.j2
+    dest: "/etc/systemd/system/{{ unsloth_service }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: unsloth_unit
+  notify: Reload the systemd daemon
+  become: true
+
+# systemd must see the new unit before anything is enabled or restarted, so
+# flush the reload handler here instead of at the end of the play.
+- name: Reload systemd before enabling or restarting the service
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure the Unsloth Studio service is enabled at boot
+  ansible.builtin.systemd:
+    name: "{{ unsloth_service }}"
+    enabled: true
+  become: true
 
 - name: Read current IPv6 disable state
   ansible.builtin.command: sysctl -n net.ipv6.conf.all.disable_ipv6
-  register: update_unsloth_ipv6_before
+  register: unsloth_ipv6_before
   changed_when: false
   become: true
 
 - name: Temporarily disable IPv6
   ansible.builtin.command: sysctl -w net.ipv6.conf.all.disable_ipv6=1
-  when: update_unsloth_ipv6_before.stdout | trim != '1'
+  when: unsloth_ipv6_before.stdout | trim != '1'
   become: true
   changed_when: true
 
 - name: Read installed unsloth version
-  ansible.builtin.command: "{{ update_unsloth_bin }} --version"
-  register: update_unsloth_version_before
+  ansible.builtin.command: "{{ unsloth_bin }} --version"
+  register: unsloth_version_before
   changed_when: false
   failed_when: false
   become: true
-  become_user: "{{ update_unsloth_user }}"
+  become_user: "{{ unsloth_user }}"
 
 - name: Download the Unsloth installer
   ansible.builtin.get_url:
-    url: "{{ update_unsloth_installer_url }}"
+    url: "{{ unsloth_installer_url }}"
     dest: /tmp/unsloth-install.sh
     mode: '0755'
   become: true
-  become_user: "{{ update_unsloth_user }}"
+  become_user: "{{ unsloth_user }}"
 
 # Run through /bin/sh explicitly: exec'ing the file directly would fail on
 # hosts where /tmp is mounted noexec (sh reads the file, so it works there).
@@ -54,22 +76,23 @@
   environment:
     UNSLOTH_SKIP_AUTOSTART: "1"
   become: true
-  become_user: "{{ update_unsloth_user }}"
+  become_user: "{{ unsloth_user }}"
   changed_when: true
 
 - name: Read updated unsloth version
-  ansible.builtin.command: "{{ update_unsloth_bin }} --version"
-  register: update_unsloth_version_after
+  ansible.builtin.command: "{{ unsloth_bin }} --version"
+  register: unsloth_version_after
   changed_when: false
   become: true
-  become_user: "{{ update_unsloth_user }}"
+  become_user: "{{ unsloth_user }}"
 
 - name: Decide whether Unsloth Studio needs a restart
   ansible.builtin.set_fact:
-    update_unsloth_needs_restart: >-
-      {{ update_unsloth_force_restart | bool
-         or (update_unsloth_version_before.stdout | default('') | trim)
-            != (update_unsloth_version_after.stdout | default('') | trim) }}
+    unsloth_needs_restart: >-
+      {{ unsloth_force_restart | bool
+         or unsloth_unit.changed
+         or (unsloth_version_before.stdout | default('') | trim)
+            != (unsloth_version_after.stdout | default('') | trim) }}
 
 # Restart only when the version changed (or force), so a healthy, up-to-date
 # studio is never interrupted. When no restart is needed the second task
@@ -78,16 +101,16 @@
 # so no become_user is needed here.
 - name: Restart Unsloth Studio via systemd
   ansible.builtin.systemd:
-    name: "{{ update_unsloth_service }}"
+    name: "{{ unsloth_service }}"
     state: restarted
-  when: update_unsloth_needs_restart
+  when: unsloth_needs_restart
   become: true
 
 - name: Ensure Unsloth Studio is running
   ansible.builtin.systemd:
-    name: "{{ update_unsloth_service }}"
+    name: "{{ unsloth_service }}"
     state: started
-  when: not update_unsloth_needs_restart
+  when: not unsloth_needs_restart
   become: true
 
 # The real proof the studio is alive: it must answer the health endpoint.
@@ -100,8 +123,8 @@
   ansible.builtin.uri:
     url: http://127.0.0.1:8888/api/health
     status_code: 200
-  register: update_unsloth_health
-  until: update_unsloth_health.status is defined and update_unsloth_health.status == 200
+  register: unsloth_health
+  until: unsloth_health.status is defined and unsloth_health.status == 200
   retries: 30
   delay: 2
   changed_when: false

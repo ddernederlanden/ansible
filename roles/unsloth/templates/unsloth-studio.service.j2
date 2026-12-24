@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# Unsloth Studio systemd unit, templated by the unsloth role.
+[Unit]
+Description=Unsloth Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ unsloth_user }}
+WorkingDirectory={{ unsloth_home }}
+Environment=HOME={{ unsloth_home }}
+Environment=PATH={{ unsloth_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+ExecStart={{ unsloth_bin }} studio {{ unsloth_studio_args }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
