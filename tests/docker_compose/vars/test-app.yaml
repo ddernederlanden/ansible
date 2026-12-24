@@ -1,0 +1,19 @@
+---
+docker_compose_projects:
+  - name: test-app
+    project_dir: /srv/test-app
+    compose_files:
+      - src: "{{ test_app_src }}"
+        dest: compose.yaml
+    secret_files:
+      - dest: secret/token.txt
+        content: "{{ lookup('env', 'TEST_SECRET_B64') | b64decode }}"
+        owner: root
+        group: "999"
+        mode: "0640"
+    env:
+      TEST_ENV: test-value-from-env
+      TEST_SECRET: s3kr1t-do-not-log
+    volumes:
+      - /srv/test-app/html
+    pull: missing

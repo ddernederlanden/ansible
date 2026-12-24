@@ -1,0 +1,17 @@
+# Test app: exercises .env interpolation, a named volume, a bind mount
+# and a custom network through the docker_compose role.
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "{{ test_app_host_port }}:80"
+    volumes:
+      - "/srv/test-app/html:/usr/share/nginx/html"
+      - webdata:/var/lib/nginx-extra
+    environment:
+      TEST_ENV: ${TEST_ENV}
+networks:
+  default:
+    name: ct-test-net
+volumes:
+  webdata:

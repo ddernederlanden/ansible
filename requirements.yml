@@ -1,5 +1,5 @@
 ---
-# Pinned to the version verified on the controller (what the runtime resolves
+# Pinned to the versions verified on the controller (what the runtime resolves
 # and what the playbooks are tested against). Install with:
 #   ansible-galaxy collection install -r requirements.yml
 # Note: the repo-local .ansible/collections is NOT on the runtime search path
@@ -7,3 +7,7 @@
 collections:
   - name: community.proxmox
     version: "2.1.0"
+  - name: community.docker
+    version: "5.4.2"
+  - name: onepassword.connect
+    version: "2.4.0"

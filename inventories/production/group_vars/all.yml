@@ -1,6 +1,9 @@
 ---
 ansible_user: root
 
+# Rendered into the header of every managed file (see the templates).
+ansible_managed: "Managed by Ansible (ddernederlanden/ansible)"
+
 # Desired users on every host; merged with any users_accounts from
 # group_vars/<group>.yml or host_vars/<host>.yml (keyed by name).
 # Key lookups resolve relative to the playbook directory, hence

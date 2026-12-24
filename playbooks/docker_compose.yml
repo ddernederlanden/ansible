@@ -1,0 +1,7 @@
+---
+- name: Manage Docker Compose projects (generic, driven by docker_compose_projects)
+  hosts: all
+  ignore_unreachable: true
+  become: true
+  roles:
+    - docker_compose

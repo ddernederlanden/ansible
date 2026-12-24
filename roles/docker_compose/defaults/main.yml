@@ -1,0 +1,36 @@
+---
+# Install Docker from the official Docker apt repository (Docker's own
+# steps: remove conflicting packages, add their repo, install docker-ce +
+# plugins). Only runs when at least one compose project is defined on the
+# host; set to false where Docker is managed outside this role.
+docker_compose_install_docker: true
+
+# Packages Docker's instructions remove as conflicting with docker-ce.
+docker_compose_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-doc
+  - docker-buildx
+  - podman-docker
+  - containerd
+  - runc
+
+docker_compose_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Override for a mirror or a different distro family layout.
+docker_compose_apt_repo: "https://download.docker.com/linux/debian"
+
+docker_compose_apt_cache_valid_time: 3600
+
+# Parent directory for projects that do not pin a project_dir.
+docker_compose_projects_base: /opt/compose
+
+# Projects managed by this role; see README.md for the schema. Entries need
+# unique names. Per-app compose templates live in this role's
+# templates/<app>/ and are referenced from the project entry.
+docker_compose_projects: []

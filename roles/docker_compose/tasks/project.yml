@@ -1,0 +1,84 @@
+---
+# docker_compose_project_dir is passed in by the include in main.yml.
+- name: Ensure the project directory exists
+  ansible.builtin.file:
+    path: "{{ docker_compose_project_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Ensure the bind-mount source directories exist
+  # Direct folder mounts stay readable on the host; NFS paths mounted via
+  # fstab are host-level concerns, this only makes sure the directory is
+  # there (and is a no-op when it is already a mount point).
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ project['volumes'] | default([]) }}"
+
+- name: Render the compose files
+  # Relative src resolves against this role's templates directory (per-app
+  # templates live in templates/<app>/); absolute paths work too.
+  ansible.builtin.template:
+    src: "{{ item['src'] }}"
+    dest: "{{ docker_compose_project_dir }}/{{ item['dest'] }}"
+    mode: "0644"
+  loop: "{{ project['compose_files'] | default([]) }}"
+  loop_control:
+    label: "{{ item['dest'] }}"
+
+- name: Refuse empty secret files
+  ansible.builtin.assert:
+    that:
+      - item['content'] | default('') | length > 0
+    fail_msg: >-
+      Secret file {{ item['dest'] }} has empty content; the source environment
+      variable (set it in the Semaphore template) is unset or empty.
+    quiet: true
+  loop: "{{ project['secret_files'] | default([]) }}"
+  loop_control:
+    label: "{{ item['dest'] }}"
+
+- name: Ensure the secret file parent directories exist
+  ansible.builtin.file:
+    path: >-
+      {{ (item['dest'] | dirname) if (item['dest'] is match('^/'))
+         else docker_compose_project_dir ~ '/' ~ (item['dest'] | dirname) }}
+    state: directory
+    mode: "0755"
+  loop: "{{ project['secret_files'] | default([]) }}"
+  loop_control:
+    label: "{{ item['dest'] }}"
+
+- name: Write the secret files
+  ansible.builtin.copy:
+    dest: >-
+      {{ item['dest'] if item['dest'] is match('^/')
+      else docker_compose_project_dir ~ '/' ~ item['dest'] }}
+    content: "{{ item['content'] }}"
+    owner: "{{ item['owner'] | default('root') }}"
+    group: "{{ item['group'] | default('root') }}"
+    mode: "{{ item['mode'] | default('0600') }}"
+  loop: "{{ project['secret_files'] | default([]) }}"
+  loop_control:
+    label: "{{ item['dest'] }}"
+  no_log: true
+  diff: false
+
+- name: Render the .env file (the only place secrets may live)
+  ansible.builtin.template:
+    src: dotenv.j2
+    dest: "{{ docker_compose_project_dir }}/.env"
+    mode: "0600"
+  vars:
+    project_env: "{{ project['env'] | default({}) }}"
+  no_log: true
+
+- name: Ensure the project is in the desired state
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_compose_project_dir }}"
+    project_name: "{{ project['name'] }}"
+    state: "{{ project['state'] | default('present') }}"
+    pull: "{{ project['pull'] | default('missing') }}"
+    recreate: "{{ project['recreate'] | default('auto') }}"
+    remove_orphans: "{{ project['remove_orphans'] | default(false) }}"
