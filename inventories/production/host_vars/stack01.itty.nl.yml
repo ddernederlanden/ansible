@@ -1,0 +1,15 @@
+---
+# Frigate NVR, adopted from the hand-managed /root/frigate-app stack.
+# Config and recordings live on /mnt/frigate (a dedicated disk), so the
+# project directory only holds the rendered compose file and .env. The old
+# project directory is left untouched until the cutover is verified.
+docker_compose_projects:
+  - name: frigate
+    state: present
+    compose_files:
+      - src: frigate/docker-compose.yml.j2
+        dest: docker-compose.yml
+    onepassword_secrets:
+      - item: stack01-frigate
+        field: FRIGATE_RTSP_PASSWORD
+        env: FRIGATE_RTSP_PASSWORD
