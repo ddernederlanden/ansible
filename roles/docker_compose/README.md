@@ -20,11 +20,11 @@ Each entry in `docker_compose_projects`:
 | --- | --- | --- | --- |
 | `name` | yes | - | Unique project name; also the compose project name |
 | `state` | no | `present` | `present`, `absent`, `stopped`, `restarted` |
-| `project_dir` | no | `{{ docker_compose_projects_base }}/<name>` | Project directory on the host |
+| `project_dir` | no | `<name>` | Project directory; relative values resolve under `docker_compose_projects_base`, absolute paths are used as-is (escape hatch for data that cannot be moved) |
 | `compose_files` | no | `[]` | List of `{src, dest}`: compose files rendered as Jinja2 templates into `project_dir` |
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
-| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources) |
+| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories |
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
@@ -67,10 +67,15 @@ docker_compose_projects:
 - For container-user readability without world-readable modes, match the
   file's group to the container user's gid (e.g. 1Password Connect's
   `opuser` is gid 999) and use mode 0640.
+- Projects live under `docker_compose_projects_base` by default; set
+  `project_dir` to a name for a different directory there, or to an
+  absolute path only for data that cannot be moved.
 - Bind mounts stay direct folder mounts: they are host-readable, and
   NFS-backed paths (mounted via fstab on the host) simply appear as regular
   directories; list them under `volumes:` so the role creates the mount
-  point when it is missing.
+  point when it is missing. Use the dict form (`{path, owner, group, mode}`)
+  when a non-root container user must write to the directory (e.g. 1Password
+  Connect's sqlite database, `opuser` uid/gid 999, mode 0700).
 - The role only manages the `docker` service on systemd hosts; containers
   and other non-systemd setups run dockerd outside the role.
 

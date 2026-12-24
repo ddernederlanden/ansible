@@ -7,8 +7,9 @@
 # root-owned and group 999 with mode 0640: readable by the container user,
 # not world-readable.
 docker_compose_projects:
+  # No project_dir pin: it lives under docker_compose_projects_base
+  # (/opt/compose/onepassword-connect) like every other project.
   - name: onepassword-connect
-    project_dir: /opt/onepassword-connect
     compose_files:
       - src: onepassword-connect/docker-compose.yml.j2
         dest: docker-compose.yml
@@ -19,4 +20,11 @@ docker_compose_projects:
         group: "999"
         mode: "0640"
     volumes:
-      - /opt/onepassword-connect/data
+      # connect-sync runs as opuser (uid/gid 999) and creates its sqlite
+      # database here; the cached items are sensitive, so keep it 0700
+      # (root can still read it). On the host, gid 999 may display as
+      # systemd-coredump; containers match by numeric id.
+      - path: /opt/compose/onepassword-connect/data
+        owner: "999"
+        group: "999"
+        mode: "0700"

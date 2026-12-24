@@ -1,7 +1,9 @@
 ---
+# Exercises the base resolution: test-app -> /srv/test-app
+docker_compose_projects_base: /srv
 docker_compose_projects:
   - name: test-app
-    project_dir: /srv/test-app
+    project_dir: test-app
     compose_files:
       - src: "{{ test_app_src }}"
         dest: compose.yml
@@ -16,4 +18,8 @@ docker_compose_projects:
       TEST_SECRET: s3kr1t-do-not-log
     volumes:
       - /srv/test-app/html
+      - path: /srv/test-app/dict-owned
+        owner: root
+        group: root
+        mode: "0755"
     pull: missing

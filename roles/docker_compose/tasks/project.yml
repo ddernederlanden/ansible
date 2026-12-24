@@ -9,11 +9,15 @@
 - name: Ensure the bind-mount source directories exist
   # Direct folder mounts stay readable on the host; NFS paths mounted via
   # fstab are host-level concerns, this only makes sure the directory is
-  # there (and is a no-op when it is already a mount point).
+  # there (and is a no-op when it is already a mount point). Entries are
+  # plain paths (root:root 0755) or {path, owner, group, mode} dicts for
+  # directories a non-root container user must write to.
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ item if item is string else item['path'] }}"
     state: directory
-    mode: "0755"
+    owner: "{{ item['owner'] | default(omit) if item is mapping else omit }}"
+    group: "{{ item['group'] | default(omit) if item is mapping else omit }}"
+    mode: "{{ item['mode'] | default('0755') if item is mapping else '0755' }}"
   loop: "{{ project['volumes'] | default([]) }}"
 
 - name: Render the compose files
