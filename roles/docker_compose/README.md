@@ -2,9 +2,8 @@
 
 Generic, idempotent role for managing Docker Compose projects. One role for
 all apps: every project is declared in the `docker_compose_projects` list
-(host_vars/group_vars); per-app compose templates live in `compose_apps/`
-(or any repo-root-relative path) and are only referenced from the project
-entry.
+(host_vars/group_vars); per-app compose templates live in this role's
+`templates/<app>/` and are only referenced from the project entry.
 
 Deploys with `community.docker.docker_compose_v2` (the `docker compose`
 CLI), never shell commands. Installs Docker from the official Docker apt
@@ -36,7 +35,7 @@ Example (host_vars):
 docker_compose_projects:
   - name: myapp
     compose_files:
-      - src: compose_apps/myapp/compose.yaml.j2
+      - src: myapp/compose.yaml.j2
         dest: compose.yaml
     secret_files:
       - dest: credentials.json
@@ -52,11 +51,12 @@ docker_compose_projects:
 
 ## Conventions
 
-- `compose_files[].src` and `secret_files[].dest` are relative to
-  `project_dir` unless absolute; `src` may also be repo-root-relative, so
-  app templates stay outside this role. A developer-supplied compose file
-  can be dropped in as-is (it is still templated, so `${VAR}` hooks can be
-  added where needed without maintaining a fork).
+- `secret_files[].dest` is relative to `project_dir` unless absolute;
+  `compose_files[].src` resolves against this role's `templates/`
+  directory (per-app templates live in `templates/<app>/`), and absolute
+  paths work too. A developer-supplied compose file can be dropped in
+  as-is (it is still templated, so `${VAR}` hooks can be added where needed
+  without maintaining a fork).
 - Image tags, ports, networks and named volumes are declared in the compose
   file itself; pin image tags, never track `:latest`.
 - Secrets live only in `env:` and `secret_files:` (both rendered under
@@ -76,9 +76,9 @@ docker_compose_projects:
 
 ## Adopting an existing compose app
 
-1. Copy the app's compose file into `compose_apps/<app>/` (or another
-   repo path), adding `${VAR}` hooks only where you want host-level control;
-   pin the image tags.
+1. Copy the app's compose file into `templates/<app>/` (this role's
+   templates directory), adding `${VAR}` hooks only where you want
+   host-level control; pin the image tags.
 2. Add a `docker_compose_projects` entry on the target host pointing at it.
 3. Run `playbooks/docker_compose.yml`; move anything secret into `env:` or
    `secret_files:`.
@@ -96,7 +96,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 4 | Secret handling | Secret content never appears in playbook output; `.env` is mode 0600 |
 | 5 | Empty secret source | Run fails before writing with the "unset or empty environment variable" message |
 | 6 | `state: absent` | Containers and network removed; project dir and data kept |
-| 7 | Full 1Password Connect project (compose_apps template, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
+| 7 | Full 1Password Connect project (templates/onepassword-connect, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
 
 Docker-in-docker note: docker-ce 29 defaults to the containerd/overlayfs
 snapshotter, which cannot nest inside this test container; start the test

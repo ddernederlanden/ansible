@@ -31,6 +31,6 @@ docker_compose_apt_cache_valid_time: 3600
 docker_compose_projects_base: /opt/compose
 
 # Projects managed by this role; see README.md for the schema. Entries need
-# unique names. Per-app compose templates live outside the role (e.g. under
-# compose_apps/) and are referenced from the project entry.
+# unique names. Per-app compose templates live in this role's
+# templates/<app>/ and are referenced from the project entry.
 docker_compose_projects: []

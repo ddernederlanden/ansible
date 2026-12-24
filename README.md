@@ -24,9 +24,8 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 
 - `roles/<name>/`: standard role layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
-  Overridable config lives in `defaults/main.yml`.
-- `compose_apps/`: per-app compose templates referenced from
-  `docker_compose_projects` entries (kept out of role logic).
+  Overridable config lives in `defaults/main.yml`. Per-app compose
+  templates live under `roles/docker_compose/templates/<app>/`.
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),
   `docker-compose.md` (compose deployment conventions),
   `RESTRUCTURING_PLAN.md` (decision record for the repo restructure),

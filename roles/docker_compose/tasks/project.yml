@@ -22,12 +22,10 @@
   loop: "{{ project.volumes | default([]) }}"
 
 - name: Render the compose files
-  # src is absolute or repo-root-relative, so app roles can point at their
-  # own templates without this role owning them.
+  # Relative src resolves against this role's templates directory (per-app
+  # templates live in templates/<app>/); absolute paths work too.
   ansible.builtin.template:
-    src: >-
-      {{ item.src if item.src is match('^/')
-      else playbook_dir ~ '/../' ~ item.src }}
+    src: "{{ item.src }}"
     dest: "{{ docker_compose_project_dir }}/{{ item.dest }}"
     mode: "0644"
   loop: "{{ project.compose_files | default([]) }}"

@@ -10,7 +10,7 @@ docker_compose_projects:
   - name: onepassword-connect
     project_dir: /opt/onepassword-connect
     compose_files:
-      - src: compose_apps/onepassword-connect/docker-compose.yaml.j2
+      - src: onepassword-connect/docker-compose.yaml.j2
         dest: docker-compose.yaml
     secret_files:
       - dest: 1password-credentials.json
