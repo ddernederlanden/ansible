@@ -11,7 +11,8 @@ Conventions for running Docker Compose workloads from this repo
   `community.docker.docker_compose_v2`).
 - Per-app compose templates live in `roles/docker_compose/templates/<app>/`
   and are referenced by their relative path from the project entry; the
-  role logic stays app-agnostic. Developer-supplied compose files can be
+  role logic stays app-agnostic. Templates are named `docker-compose.yml.j2`
+  and render `docker-compose.yml` (the repo-wide `.yml` rule). Developer-supplied compose files can be
   used as-is (they are still templated), so upstream files can be adopted
   without maintaining a fork; pin image tags either way.
 - Ports, networks, named volumes and image versions are declared in the

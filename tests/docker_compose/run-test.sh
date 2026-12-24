@@ -73,7 +73,7 @@ run_playbook() {
   ansible-playbook -i "$WORKDIR/inventory.yml" \
     "$REPO_ROOT/playbooks/docker_compose.yml" \
     -e "@$REPO_ROOT/tests/docker_compose/vars/test-app.yaml" \
-    -e "test_app_src=$REPO_ROOT/tests/docker_compose/files/compose.yaml.j2" \
+    -e "test_app_src=$REPO_ROOT/tests/docker_compose/files/compose.yml.j2" \
     -e "test_app_host_port=$TEST_PORT"
 }
 

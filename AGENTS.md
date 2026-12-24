@@ -28,6 +28,8 @@ Clear, directive, short. No bloat:
 - Style: FQCN module names, snake_case, `name:` on every task/handler;
   `true`/`false` instead of `yes`/`no`.
 - File extensions: use `.yml`, not `.yaml`, where possible.
+- Compose templates: `roles/docker_compose/templates/<app>/docker-compose.yml.j2`,
+  rendered as `docker-compose.yml` (the `.yml` rule applies to `src`/`dest` too).
 - Inventory: one production tree at `inventories/production/` (dynamic
   `community.proxmox` plugin). `ansible.cfg` sets no default inventory;
   runs pass `-i` explicitly.
