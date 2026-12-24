@@ -35,8 +35,8 @@ Example (host_vars):
 docker_compose_projects:
   - name: myapp
     compose_files:
-      - src: myapp/compose.yaml.j2
-        dest: compose.yaml
+      - src: myapp/compose.yml.j2
+        dest: compose.yml
     secret_files:
       - dest: credentials.json
         content: "{{ lookup('env', 'MYAPP_CREDENTIALS_B64') | b64decode }}"

@@ -10,8 +10,8 @@ docker_compose_projects:
   - name: onepassword-connect
     project_dir: /opt/onepassword-connect
     compose_files:
-      - src: onepassword-connect/docker-compose.yaml.j2
-        dest: docker-compose.yaml
+      - src: onepassword-connect/docker-compose.yml.j2
+        dest: docker-compose.yml
     secret_files:
       - dest: 1password-credentials.json
         content: "{{ lookup('env', 'OP_CONNECT_CREDENTIALS_B64') | b64decode }}"

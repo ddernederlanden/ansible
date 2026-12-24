@@ -4,7 +4,7 @@ docker_compose_projects:
     project_dir: /srv/test-app
     compose_files:
       - src: "{{ test_app_src }}"
-        dest: compose.yaml
+        dest: compose.yml
     secret_files:
       - dest: secret/token.txt
         content: "{{ lookup('env', 'TEST_SECRET_B64') | b64decode }}"
