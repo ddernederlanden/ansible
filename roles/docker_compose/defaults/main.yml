@@ -27,7 +27,9 @@ docker_compose_apt_repo: "https://download.docker.com/linux/debian"
 
 docker_compose_apt_cache_valid_time: 3600
 
-# Parent directory for projects that do not pin a project_dir.
+# Base directory for compose projects: relative project_dir values (or the
+# project name when unset) resolve under it. Absolute project_dir paths
+# bypass it, for data that cannot be moved.
 docker_compose_projects_base: /opt/compose
 
 # Projects managed by this role; see README.md for the schema. Entries need

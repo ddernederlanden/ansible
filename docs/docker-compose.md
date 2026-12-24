@@ -44,6 +44,10 @@ Conventions for running Docker Compose workloads from this repo
 - NFS paths mounted via fstab on the host are used as regular folder mounts
   inside containers; list the mount point under the project's `volumes:` so
   the role creates it when missing (a no-op when it is already a mount).
+- Directories a non-root container user writes to (e.g. 1Password Connect's
+  sqlite database, `opuser` uid/gid 999) use the dict form
+  `{path, owner, group, mode}` under `volumes:` so the role fixes ownership,
+  not just existence; keep cached-secret directories 0700.
 - `state: absent` removes containers and the compose network but keeps the
   project directory and data; `remove_volumes` is never set by the role.
 
