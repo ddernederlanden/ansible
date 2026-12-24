@@ -34,6 +34,15 @@ Conventions for running Docker Compose workloads from this repo
   are decoded in host_vars, e.g. `{{ lookup('env', 'OP_CONNECT_CREDENTIALS_B64')
   | b64decode }}` for the 1Password Connect credentials JSON (written for
   container uid/gid 999, mode 0640, never world-readable).
+- Projects can pull secrets from 1Password Connect instead of base64
+  environment variables: declare `onepassword_secrets` entries
+  (`{item, field, env?}`) and the role fetches each field with
+  `onepassword.connect.field_info` on the Ansible controller (the
+  controller holds `OP_CONNECT_TOKEN` and can reach Connect; the target
+  hosts are firewalled off from it), merging the values into the project's
+  `.env`. Set `docker_compose_onepassword_url` and
+  `docker_compose_onepassword_vault` in group_vars; an empty value fails the
+  run before anything is written.
 - Controller-side secrets (like the Connect API token for ad-hoc
   `onepassword.connect` collection use) come from environment variables in
   the Semaphore template, the same pattern as `PROXMOX_*` for vm_template.
@@ -56,4 +65,5 @@ Conventions for running Docker Compose workloads from this repo
 Semaphore templates run `playbooks/docker_compose.yml` against
 `inventories/production/proxmox.yml`. Variable names and playbook paths
 changed here need matching template updates; Semaphore templates also carry
-the base64 secret environment variables (e.g. `OP_CONNECT_CREDENTIALS_B64`).
+the secret environment variables (`OP_CONNECT_CREDENTIALS_B64`,
+`OP_CONNECT_TOKEN`).

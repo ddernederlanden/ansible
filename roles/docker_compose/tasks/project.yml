@@ -1,4 +1,79 @@
 ---
+# Fetched 1Password values are accumulated per project; reset so a previous
+# project's values never leak into this project's .env.
+- name: Reset the per-project 1Password env fact
+  ansible.builtin.set_fact:
+    docker_compose_project_onepassword_env: {}
+  changed_when: false
+
+# Runs before anything is written: a bad Connect configuration or a wrong
+# item/field label must fail the run, not leave a half-built project dir.
+- name: Refuse 1Password secrets without Connect configuration
+  when: project['onepassword_secrets'] | default([]) | length > 0
+  ansible.builtin.assert:
+    that:
+      - docker_compose_onepassword_url | length > 0
+      - docker_compose_onepassword_token | length > 0
+      - docker_compose_onepassword_vault | length > 0
+    fail_msg: >-
+      Project {{ project['name'] }} declares onepassword_secrets, but the
+      Connect configuration is incomplete: set docker_compose_onepassword_url
+      and docker_compose_onepassword_vault, and provide OP_CONNECT_TOKEN in
+      the controller environment (Semaphore template).
+    quiet: true
+
+- name: Fetch the declared secrets from 1Password Connect
+  # The controller holds the token and can reach Connect (target hosts are
+  # firewalled off from it), so the fetch is delegated there.
+  onepassword.connect.field_info:
+    hostname: "{{ docker_compose_onepassword_url }}"
+    token: "{{ docker_compose_onepassword_token }}"
+    vault: "{{ docker_compose_onepassword_vault }}"
+    item: "{{ secret['item'] }}"
+    field: "{{ secret['field'] }}"
+  loop: "{{ project['onepassword_secrets'] | default([]) }}"
+  loop_control:
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  register: docker_compose_onepassword_fields
+  delegate_to: localhost
+  become: false
+  no_log: true
+  changed_when: false
+  when: project['onepassword_secrets'] | default([]) | length > 0
+
+# Both tasks loop over the declarations (never the fetched values) so the
+# loop label cannot print a secret; values are read by index.
+- name: Refuse empty 1Password secret values
+  ansible.builtin.assert:
+    that:
+      - docker_compose_onepassword_fields['results'][idx]['field']['value']
+        | default('') | length > 0
+    fail_msg: >-
+      1Password field {{ secret['field'] }} in item {{ secret['item'] }}
+      resolved to an empty value; check the item title and field label.
+    quiet: true
+  loop: "{{ project['onepassword_secrets'] | default([]) }}"
+  loop_control:
+    index_var: idx
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  when: project['onepassword_secrets'] | default([]) | length > 0
+
+- name: Combine the fetched values into the project env
+  ansible.builtin.set_fact:
+    docker_compose_project_onepassword_env: >-
+      {{ docker_compose_project_onepassword_env | default({})
+         | combine({ secret['env'] | default(secret['field']):
+                     docker_compose_onepassword_fields['results'][idx]['field']['value'] }) }}
+  loop: "{{ project['onepassword_secrets'] | default([]) }}"
+  loop_control:
+    index_var: idx
+    loop_var: secret
+    label: "{{ secret['item'] }}"
+  changed_when: false
+  when: project['onepassword_secrets'] | default([]) | length > 0
+
 # docker_compose_project_dir is passed in by the include in main.yml.
 - name: Ensure the project directory exists
   ansible.builtin.file:
@@ -75,7 +150,10 @@
     dest: "{{ docker_compose_project_dir }}/.env"
     mode: "0600"
   vars:
-    project_env: "{{ project['env'] | default({}) }}"
+    # Fetched 1Password values win over static env on a name collision.
+    project_env: >-
+      {{ (project['env'] | default({}))
+         | combine(docker_compose_project_onepassword_env | default({})) }}
   no_log: true
 
 - name: Ensure the project is in the desired state
