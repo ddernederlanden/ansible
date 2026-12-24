@@ -1,4 +1,4 @@
-# Managed by Ansible (docker_compose role). Do not edit.
+# {{ ansible_managed }}. Do not edit.
 # docker compose loads .env automatically; keep every secret out of the
 # compose files so they never end up in git.
 {% for key, value in (project_env | default({})) | dictsort %}

@@ -26,6 +26,8 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
   Overridable config lives in `defaults/main.yml`. Per-app compose
   templates live under `roles/docker_compose/templates/<app>/`.
+- `tests/`: integration test harnesses (docker-based, run by CI).
+- `.github/workflows/ci.yml`: CI (lint + docker integration test).
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),
   `docker-compose.md` (compose deployment conventions),
   `RESTRUCTURING_PLAN.md` (decision record for the repo restructure),
@@ -60,6 +62,12 @@ ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
 - Comments: clear, directive, short; see `AGENTS.md`.
 - `yamllint .` and `ansible-lint` are expected to pass clean (configs at the
   repo root).
+
+## CI
+
+`.github/workflows/ci.yml` runs `yamllint .`, `ansible-lint` and the
+`tests/docker_compose/run-test.sh` integration test (privileged
+debian:trixie container) on pushes to main and pull requests.
 
 ## Scheduling
 

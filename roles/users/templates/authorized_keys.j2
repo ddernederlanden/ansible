@@ -1,6 +1,6 @@
-# Managed by Ansible (roles/users). Host-local edits are overwritten.
-{% set keys = [entry.ssh_keys] if entry.ssh_keys is string else entry.ssh_keys -%}
-{% set prefix = 'from="' ~ entry.ssh_from ~ '" ' if entry.ssh_from is defined else '' -%}
+# {{ ansible_managed }}. Host-local edits are overwritten.
+{% set keys = [entry['ssh_keys']] if entry['ssh_keys'] is string else entry['ssh_keys'] -%}
+{% set prefix = 'from="' ~ entry['ssh_from'] ~ '" ' if entry['ssh_from'] is defined else '' -%}
 {% for key in keys -%}
 {{ prefix }}{{ key | trim }}
 {% endfor -%}

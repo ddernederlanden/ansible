@@ -103,4 +103,8 @@
   loop: "{{ docker_compose_projects }}"
   loop_control:
     loop_var: project
-    label: "{{ project.name }}"
+    label: "{{ project['name'] }}"
+  vars:
+    docker_compose_project_dir: >-
+      {{ project['project_dir']
+         | default(docker_compose_projects_base ~ '/' ~ project['name']) }}

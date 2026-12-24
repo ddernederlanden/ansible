@@ -1,0 +1,32 @@
+---
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned tooling
+        run: >-
+          pip install --break-system-packages
+          ansible-core==2.19.11 ansible-lint==26.11.1 yamllint==1.38.0
+      - name: yamllint
+        run: yamllint .
+      - name: ansible-lint
+        run: ansible-lint
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ansible
+        run: pip install --break-system-packages ansible-core==2.19.11
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: docker_compose role integration test
+        run: bash tests/docker_compose/run-test.sh

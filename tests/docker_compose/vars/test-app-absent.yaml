@@ -1,0 +1,5 @@
+---
+docker_compose_projects:
+  - name: test-app
+    project_dir: /srv/test-app
+    state: absent

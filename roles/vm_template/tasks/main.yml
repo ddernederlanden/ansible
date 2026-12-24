@@ -27,7 +27,7 @@
     api_user: "{{ lookup('ansible.builtin.env', 'PROXMOX_USER') | default(omit, true) }}"
     api_token_id: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_ID') | default(omit, true) }}"
     api_token_secret: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_SECRET') | default(omit, true) }}"
-    vmid: "{{ item.vm_id }}"
+    vmid: "{{ item['vm_id'] }}"
     state: absent
   loop: "{{ vm_template_template_defs }}"
   delegate_to: localhost
@@ -45,8 +45,8 @@
 
 - name: Download cloud images to storage
   ansible.builtin.get_url:
-    url: "{{ item.img_source_url }}"
-    dest: "{{ item.img_target_path }}"
+    url: "{{ item['img_source_url'] }}"
+    dest: "{{ item['img_target_path'] }}"
     force: true
     mode: '0777'
   loop: "{{ vm_template_template_defs }}"
@@ -59,23 +59,23 @@
     api_token_id: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_ID') | default(omit, true) }}"
     api_token_secret: "{{ lookup('ansible.builtin.env', 'PROXMOX_TOKEN_SECRET') | default(omit, true) }}"
     node: "{{ vm_template_prox_host }}"
-    name: "{{ item.template_name }}"
-    vmid: "{{ item.vm_id }}"
+    name: "{{ item['template_name'] }}"
+    vmid: "{{ item['vm_id'] }}"
     bios: "{{ vm_template_vm_bios }}"
     cpu: "{{ vm_template_vm_cpu }}"
     boot: 'order=scsi0'
     cores: "{{ vm_template_vm_cores }}"
     machine: "{{ vm_template_vm_machine }}"
     memory: "{{ vm_template_vm_mem }}"
-    ostype: "{{ item.image_ostype }}"
+    ostype: "{{ item['image_ostype'] }}"
     onboot: true
     agent: true
-    # ciuser: "{{ item.ci_user }}"
-    # cipassword: "{{ item.ci_password }}"
+    # ciuser: "{{ item['ci_user'] }}"
+    # cipassword: "{{ item['ci_password'] }}"
     sshkeys: "{{ lookup('ansible.builtin.file', '/tmp/ssh_keys_file') }}"
     scsihw: 'virtio-scsi-single'
     scsi:
-      scsi0: "{{ vm_template_vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item.img_import_path }},format=qcow2"
+      scsi0: "{{ vm_template_vm_storage_location }}:0,ssd=1,discard=on,import-from={{ item['img_import_path'] }},format=qcow2"
       scsi1: "{{ vm_template_vm_storage_location }}:cloudinit,format=qcow2"
     efidisk0:
       storage: "{{ vm_template_vm_storage_location }}"
@@ -93,7 +93,7 @@
 
 - name: Remove img after use
   ansible.builtin.file:
-    path: "{{ item.img_target_path }}"
+    path: "{{ item['img_target_path'] }}"
     state: absent
   loop: "{{ vm_template_template_defs }}"
   delegate_to: "{{ vm_template_download_host }}"

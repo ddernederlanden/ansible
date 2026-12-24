@@ -99,21 +99,15 @@ systemd, dockerd started manually; SSH from the controller):
 | 7 | Full 1Password Connect project (templates/onepassword-connect, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
 
 Docker-in-docker note: docker-ce 29 defaults to the containerd/overlayfs
-snapshotter, which cannot nest inside this test container; start the test
-dockerd with `--storage-driver=vfs` (real hosts use overlay2 normally).
+snapshotter, which cannot nest inside this test container; the test docker
+daemon runs with `--storage-driver=vfs` (real hosts use overlay2 normally).
 
-Harness (from the repo root):
+The harness is committed and runs in CI (`.github/workflows/ci.yml`):
 
 ```
-docker network create ct-net
-docker run -d --privileged --name ct-compose-test --hostname ct-compose-test \
-  --network ct-net debian:trixie sleep infinity
-docker exec ct-compose-test apt-get update -qq
-docker exec ct-compose-test apt-get install -y -qq openssh-server python3 sudo procps
-# authorize a controller key in /root/.ssh/authorized_keys (chown root:root!),
-# start /usr/sbin/sshd, then point a test inventory at the container IP.
-# Start dockerd manually once installed (no systemd in the container):
-docker exec -d ct-compose-test sh -c \
-  'until [ -x /usr/bin/dockerd ] || [ -x /usr/sbin/dockerd ]; do sleep 2; done; exec dockerd'
-ansible-playbook -i <test-inventory> playbooks/docker_compose.yml -e @<vars>
+bash tests/docker_compose/run-test.sh
 ```
+
+It boots a privileged `debian:trixie` container, runs the playbook
+(install + deploy + idempotency + secret handling + absent) and asserts
+the results; needs only docker and ansible on the machine.

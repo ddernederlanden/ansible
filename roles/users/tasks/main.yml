@@ -4,7 +4,7 @@
     users_effective: >-
       {%- set merged = {} -%}
       {%- for entry in users_accounts_base + users_accounts -%}
-      {%- set _ = merged.update({entry.name: entry}) -%}
+      {%- set _ = merged.update({entry['name']: entry}) -%}
       {%- endfor -%}
       {{ merged.values() | list }}
 
@@ -17,98 +17,98 @@
 - name: Refuse to remove or key-wipe protected users
   ansible.builtin.assert:
     that:
-      - not (entry.name in users_protected_effective
-              and entry.state | default('present') == 'absent')
-      - not (entry.name in users_protected_effective
-              and entry.ssh_keys is defined
-              and (entry.ssh_keys | length) == 0)
+      - not (entry['name'] in users_protected_effective
+              and entry['state'] | default('present') == 'absent')
+      - not (entry['name'] in users_protected_effective
+              and entry['ssh_keys'] is defined
+              and (entry['ssh_keys'] | length) == 0)
     fail_msg: >-
-      User {{ entry.name }} is protected (root or the connection user);
+      User {{ entry['name'] }} is protected (root or the connection user);
       refusing to remove it or wipe its keys.
     quiet: true
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Refuse pinned uid/gid outside the pinned range
   ansible.builtin.assert:
     that:
-      - entry.uid is not defined
-        or users_pinned_uid_min <= entry.uid | int <= users_pinned_uid_max
-      - entry.gid is not defined
-        or users_pinned_gid_min <= entry.gid | int <= users_pinned_gid_max
+      - entry['uid'] is not defined
+        or users_pinned_uid_min <= entry['uid'] | int <= users_pinned_uid_max
+      - entry['gid'] is not defined
+        or users_pinned_gid_min <= entry['gid'] | int <= users_pinned_gid_max
     fail_msg: >-
-      Pinned uid/gid for {{ entry.name }} must stay inside the reserved
+      Pinned uid/gid for {{ entry['name'] }} must stay inside the reserved
       pinned range (uid {{ users_pinned_uid_min }}-{{ users_pinned_uid_max }},
       gid {{ users_pinned_gid_min }}-{{ users_pinned_gid_max }}).
     quiet: true
-  when: entry.state | default('present') == 'present'
+  when: entry['state'] | default('present') == 'present'
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Ensure the declared primary group exists (name and optional pinned gid)
   ansible.builtin.group:
-    name: "{{ entry.group | default(entry.name) }}"
-    gid: "{{ entry.gid | default(omit) }}"
+    name: "{{ entry['group'] | default(entry['name']) }}"
+    gid: "{{ entry['gid'] | default(omit) }}"
     state: present
   when:
-    - entry.state | default('present') == 'present'
-    - entry.group is defined or entry.gid is defined
+    - entry['state'] | default('present') == 'present'
+    - entry['group'] is defined or entry['gid'] is defined
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Ensure declared users (create or remove per declared state)
   ansible.builtin.user:
-    name: "{{ entry.name }}"
-    state: "{{ entry.state | default('present') }}"
+    name: "{{ entry['name'] }}"
+    state: "{{ entry['state'] | default('present') }}"
     # login: false pins the shell (account present, no shell access, e.g.
     # samba-only); it wins over an explicit shell.
     shell: >-
-      {{ users_shell_nologin if (entry.login | default(true)) == false
-      else (entry.shell | default(users_shell_default)) }}
-    home: "{{ entry.home | default(omit) }}"
-    uid: "{{ entry.uid | default(omit) }}"
-    group: "{{ entry.group | default(entry.name if entry.gid is defined else omit) }}"
+      {{ users_shell_nologin if (entry['login'] | default(true)) == false
+      else (entry['shell'] | default(users_shell_default)) }}
+    home: "{{ entry['home'] | default(omit) }}"
+    uid: "{{ entry['uid'] | default(omit) }}"
+    group: "{{ entry['group'] | default(entry['name'] if entry['gid'] is defined else omit) }}"
     # The role owns the full supplementary group list of declared users:
     # declared groups plus sudo when the toggle grants it. append is not set,
     # so the module replaces the list: undeclared groups and stale sudo
     # memberships are removed (an empty list removes every supplementary
     # group); the primary group is untouched.
-    groups: "{{ (entry.groups | default([])) + (['sudo'] if (entry.sudo | default(false)) == true else []) }}"
+    groups: "{{ (entry['groups'] | default([])) + (['sudo'] if (entry['sudo'] | default(false)) == true else []) }}"
     remove: "{{ users_remove_home_on_delete }}"
-    comment: "{{ entry.comment | default(omit) }}"
-    password: "{{ entry.password | default('' if entry.login_passwd | default(false) else omit) }}"
-    update_password: "{{ entry.update_password | default('on_create' if entry.login_passwd | default(false) else omit) }}"
-    password_lock: "{{ true if (not (entry.login_passwd | default(false))) and (entry.password is not defined) else omit }}"
+    comment: "{{ entry['comment'] | default(omit) }}"
+    password: "{{ entry['password'] | default('' if entry['login_passwd'] | default(false) else omit) }}"
+    update_password: "{{ entry['update_password'] | default('on_create' if entry['login_passwd'] | default(false) else omit) }}"
+    password_lock: "{{ true if (not (entry['login_passwd'] | default(false))) and (entry['password'] is not defined) else omit }}"
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Read the current password state for re-enabled users
-  ansible.builtin.command: "passwd -S {{ entry.name }}"
+  ansible.builtin.command: "passwd -S {{ entry['name'] }}"
   register: users_pw_state
   changed_when: false
   failed_when: false
   when:
-    - entry.state | default('present') == 'present'
-    - entry.login_passwd | default(false)
+    - entry['state'] | default('present') == 'present'
+    - entry['login_passwd'] | default(false)
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
     index_var: pw_idx
 
 - name: Return re-enabled users to the never-set password state
-  ansible.builtin.command: "usermod -p '' {{ entry.name }}"
+  ansible.builtin.command: "usermod -p '' {{ entry['name'] }}"
   when:
-    - entry.state | default('present') == 'present'
-    - entry.login_passwd | default(false)
+    - entry['state'] | default('present') == 'present'
+    - entry['login_passwd'] | default(false)
     - (users_pw_state.results[pw_idx].stdout | default('')).split()[1:2] == ['L']
   # Only runs while the password state is L (see when); usermod always
   # changes it in that state.
@@ -116,84 +116,84 @@
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
     index_var: pw_idx
 
 - name: Ensure the .ssh directory for present users
   ansible.builtin.file:
-    path: "{{ entry.home | default(users_home_base ~ '/' ~ entry.name) }}/.ssh"
+    path: "{{ entry['home'] | default(users_home_base ~ '/' ~ entry['name']) }}/.ssh"
     state: directory
-    owner: "{{ entry.name }}"
-    group: "{{ entry.group | default(entry.name) }}"
+    owner: "{{ entry['name'] }}"
+    group: "{{ entry['group'] | default(entry['name']) }}"
     mode: "0700"
-  when: entry.state | default('present') == 'present'
+  when: entry['state'] | default('present') == 'present'
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Render authorized_keys from the declared key list (whole file)
   ansible.builtin.template:
     src: authorized_keys.j2
-    dest: "{{ entry.home | default(users_home_base ~ '/' ~ entry.name) }}/.ssh/authorized_keys"
-    owner: "{{ entry.name }}"
-    group: "{{ entry.group | default(entry.name) }}"
+    dest: "{{ entry['home'] | default(users_home_base ~ '/' ~ entry['name']) }}/.ssh/authorized_keys"
+    owner: "{{ entry['name'] }}"
+    group: "{{ entry['group'] | default(entry['name']) }}"
     mode: "0600"
   when:
-    - entry.state | default('present') == 'present'
-    - entry.ssh_keys is defined
+    - entry['state'] | default('present') == 'present'
+    - entry['ssh_keys'] is defined
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Manage the sudoers drop-in for users declaring sudo
   ansible.builtin.template:
     src: sudoers_user.j2
-    dest: "/etc/sudoers.d/{{ entry.name }}"
+    dest: "/etc/sudoers.d/{{ entry['name'] }}"
     owner: root
     group: root
     mode: "0440"
     validate: "visudo -cf %s"
   when:
-    - entry.state | default('present') == 'present'
-    - (entry.sudo | default(false)) == 'nopasswd'
+    - entry['state'] | default('present') == 'present'
+    - (entry['sudo'] | default(false)) == 'nopasswd'
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Remove the sudoers drop-in when sudo is no longer declared
   ansible.builtin.file:
-    path: "/etc/sudoers.d/{{ entry.name }}"
+    path: "/etc/sudoers.d/{{ entry['name'] }}"
     state: absent
-  when: not (entry.state | default('present') == 'present' and (entry.sudo | default(false)) == 'nopasswd')
+  when: not (entry['state'] | default('present') == 'present' and (entry['sudo'] | default(false)) == 'nopasswd')
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Manage the login password hook for users with login_passwd
   ansible.builtin.template:
     src: login_passwd.sh.j2
-    dest: "/etc/profile.d/users-login-passwd-{{ entry.name }}.sh"
+    dest: "/etc/profile.d/users-login-passwd-{{ entry['name'] }}.sh"
     owner: root
     group: root
     mode: "0644"
   when:
-    - entry.state | default('present') == 'present'
-    - entry.login_passwd | default(false)
+    - entry['state'] | default('present') == 'present'
+    - entry['login_passwd'] | default(false)
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
 
 - name: Remove the login password hook when no longer enabled
   ansible.builtin.file:
-    path: "/etc/profile.d/users-login-passwd-{{ entry.name }}.sh"
+    path: "/etc/profile.d/users-login-passwd-{{ entry['name'] }}.sh"
     state: absent
-  when: not (entry.state | default('present') == 'present' and entry.login_passwd | default(false))
+  when: not (entry['state'] | default('present') == 'present' and entry['login_passwd'] | default(false))
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
-    label: "{{ entry.name }}"
+    label: "{{ entry['name'] }}"
