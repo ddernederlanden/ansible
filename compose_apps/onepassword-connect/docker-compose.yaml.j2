@@ -1,0 +1,24 @@
+# Managed by Ansible (compose_apps/onepassword-connect). Do not edit directly.
+# Upstream reference:
+# https://i.1password.com/media/1password-connect/docker-compose.yaml
+#
+# The credentials JSON is written by the docker_compose role from
+# OP_CONNECT_CREDENTIALS_B64 (Semaphore secret); ./data is a direct folder
+# mount so the Connect database stays host-readable.
+services:
+  op-connect-api:
+    image: "{{ onepassword_connect_api_image | default('1password/connect-api:1.8.5') }}"
+    ports:
+      - "{{ onepassword_connect_api_port | default(8080) }}:8080"
+    volumes:
+      - "./1password-credentials.json:/home/opuser/.op/1password-credentials.json"
+      - "./data:/home/opuser/.op/data"
+    restart: unless-stopped
+  op-connect-sync:
+    image: "{{ onepassword_connect_sync_image | default('1password/connect-sync:1.8.5') }}"
+    ports:
+      - "{{ onepassword_connect_sync_port | default(8081) }}:8080"
+    volumes:
+      - "./1password-credentials.json:/home/opuser/.op/1password-credentials.json"
+      - "./data:/home/opuser/.op/data"
+    restart: unless-stopped

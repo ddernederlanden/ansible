@@ -1,0 +1,22 @@
+---
+# 1Password Connect, deployed as a plain docker_compose project.
+#
+# The credentials JSON arrives base64-encoded from Semaphore as the
+# OP_CONNECT_CREDENTIALS_B64 environment variable (never committed). In the
+# connect image the service runs as opuser, uid/gid 999, so the file is
+# root-owned and group 999 with mode 0640: readable by the container user,
+# not world-readable.
+docker_compose_projects:
+  - name: onepassword-connect
+    project_dir: /opt/onepassword-connect
+    compose_files:
+      - src: compose_apps/onepassword-connect/docker-compose.yaml.j2
+        dest: docker-compose.yaml
+    secret_files:
+      - dest: 1password-credentials.json
+        content: "{{ lookup('env', 'OP_CONNECT_CREDENTIALS_B64') | b64decode }}"
+        owner: root
+        group: "999"
+        mode: "0640"
+    volumes:
+      - /opt/onepassword-connect/data

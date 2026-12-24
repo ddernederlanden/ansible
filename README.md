@@ -15,6 +15,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 
   | Playbook | Role | What it does |
   | --- | --- | --- |
+  | `docker_compose.yml` | `docker_compose` | Manage Docker Compose projects declared in `docker_compose_projects` |
   | `vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
   | `update_servers.yml` | `update_servers` | apt/dnf upgrades + conditional reboot |
   | `update_unsloth.yml` | `update_unsloth` | Update Unsloth Studio on the ai-agent host |
@@ -24,7 +25,10 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 - `roles/<name>/`: standard role layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
   Overridable config lives in `defaults/main.yml`.
+- `compose_apps/`: per-app compose templates referenced from
+  `docker_compose_projects` entries (kept out of role logic).
 - `docs/`: `vector-logging.md` (Vector stack design & operational notes),
+  `docker-compose.md` (compose deployment conventions),
   `RESTRUCTURING_PLAN.md` (decision record for the repo restructure),
   `user-management-plan.md` (user management design & decisions).
 
@@ -35,6 +39,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 ansible-galaxy collection install -r requirements.yml
 
 # from the repo root:
+ansible-playbook -i inventories/production/proxmox.yml playbooks/docker_compose.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/vector.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/update_servers.yml
 ansible-playbook -i inventories/production/proxmox.yml playbooks/update_unsloth.yml
@@ -50,7 +55,9 @@ ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
   `update_servers_*`, …); overridable values live in `defaults/main.yml`.
 - No plaintext secrets in git: `vm_template` takes its Proxmox credentials
   from the `PROXMOX_*` environment variables, the same ones the dynamic
-  inventory plugin uses, so nothing secret is committed.
+  inventory plugin uses, so nothing secret is committed. Compose projects
+  keep secrets in the rendered `.env` (0600, `no_log`) only; see
+  `docs/docker-compose.md`.
 - Comments: clear, directive, short; see `AGENTS.md`.
 - `yamllint .` and `ansible-lint` are expected to pass clean (configs at the
   repo root).

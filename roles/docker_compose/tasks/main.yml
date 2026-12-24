@@ -1,0 +1,106 @@
+---
+- name: Validate the declared projects
+  ansible.builtin.assert:
+    that:
+      - docker_compose_projects | type_debug == 'list'
+      - docker_compose_projects | rejectattr('name', 'defined') | list | length == 0
+      - docker_compose_projects | map(attribute='name') | unique | list | length
+        == docker_compose_projects | length
+    fail_msg: docker_compose_projects must be a list of entries with unique names.
+    quiet: true
+
+# Docker's own install steps for Debian, in their order: drop conflicting
+# packages, add their repo, install docker-ce + plugins, keep it running.
+- name: Install Docker from the official repository
+  when:
+    - docker_compose_install_docker | bool
+    - docker_compose_projects | length > 0
+  block:
+    # dpkg-query prints an empty status line for packages that are not
+    # installed; keep only the ones with an installed status.
+    - name: Detect installed conflicting packages
+      ansible.builtin.command:
+        argv: >-
+          {{ ['dpkg-query', '-W', '-f=${Package} ${Status}\n']
+             + docker_compose_conflicting_packages }}
+      register: docker_compose_conflicting_probe
+      changed_when: false
+      failed_when: false
+
+    - name: Record which conflicting packages are installed
+      ansible.builtin.set_fact:
+        docker_compose_installed_conflicts: >-
+          {{ docker_compose_conflicting_probe.stdout_lines
+             | select('search', ' install ok installed$')
+             | map('regex_replace', '^(\S+).*$', '\1') | list }}
+
+    - name: Remove conflicting packages
+      ansible.builtin.apt:
+        name: "{{ docker_compose_installed_conflicts }}"
+        state: absent
+      when: docker_compose_installed_conflicts | length > 0
+
+    - name: Ensure the prerequisites are installed
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+        state: present
+
+    - name: Ensure the apt keyrings directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download the Docker GPG key
+      ansible.builtin.get_url:
+        url: "{{ docker_compose_apt_repo }}/gpg"
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Read the Debian architecture
+      ansible.builtin.command:
+        cmd: dpkg --print-architecture
+      register: docker_compose_deb_arch
+      changed_when: false
+
+    - name: Add the Docker apt repository (deb822)
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: "0644"
+        content: |
+          Types: deb
+          URIs: {{ docker_compose_apt_repo }}
+          Suites: {{ ansible_distribution_release }}
+          Components: stable
+          Architectures: {{ docker_compose_deb_arch.stdout }}
+          Signed-By: /etc/apt/keyrings/docker.asc
+
+    # A cache that looks fresh from an earlier run would hide the new repo.
+    - name: Refresh the apt cache after adding the Docker repo
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 0
+
+    - name: Ensure the Docker packages are installed
+      ansible.builtin.apt:
+        name: "{{ docker_compose_packages }}"
+        state: present
+        cache_valid_time: "{{ docker_compose_apt_cache_valid_time }}"
+
+    - name: Ensure the Docker service is started and enabled
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+      # Non-systemd hosts (containers, some LXCs) run dockerd outside the
+      # role; there is no unit to start or enable there.
+      when: ansible_service_mgr | default('') == 'systemd'
+
+- name: Manage the declared compose projects
+  ansible.builtin.include_tasks: project.yml
+  loop: "{{ docker_compose_projects }}"
+  loop_control:
+    loop_var: project
+    label: "{{ project.name }}"

@@ -1,0 +1,54 @@
+# Docker Compose via Ansible
+
+Conventions for running Docker Compose workloads from this repo
+(`roles/docker_compose` + `playbooks/docker_compose.yml`).
+
+## One generic role, per-app templates
+
+- All projects are declared in the `docker_compose_projects` list in
+  host_vars/group_vars; the `docker_compose` role owns the logic (render,
+  mount points, secret files, `.env`, `docker compose` via
+  `community.docker.docker_compose_v2`).
+- Per-app compose templates live in `compose_apps/<app>/` (or any
+  repo-root-relative path) and are referenced by path from the project
+  entry; the role logic stays app-agnostic. Developer-supplied compose files
+  can be used as-is (they are still templated), so upstream files can be
+  adopted without maintaining a fork; pin image tags either way.
+- Ports, networks, named volumes and image versions are declared in the
+  compose file; the role adds host-side concerns only (directories, secret
+  files, `.env`, pull policy, state).
+- The role installs Docker from the official Docker apt repository (Docker's
+  own steps: remove conflicting packages, add their repo, install `docker-ce`
+  + plugins) and only when at least one compose project is defined on the
+  host. Set `docker_compose_install_docker: false` where Docker is managed
+  elsewhere.
+
+## Secrets
+
+- Secrets live only in the project's `env:` mapping (rendered `.env`, 0600,
+  `no_log`) or in `secret_files:` entries (`content`, `owner`, `group`,
+  `mode`, written with `no_log` and `diff: false`, refused when empty);
+  they are never committed and never printed.
+- Base64-encoded secrets arrive from Semaphore as environment variables and
+  are decoded in host_vars, e.g. `{{ lookup('env', 'OP_CONNECT_CREDENTIALS_B64')
+  | b64decode }}` for the 1Password Connect credentials JSON (written for
+  container uid/gid 999, mode 0640, never world-readable).
+- Controller-side secrets (like the Connect API token for ad-hoc
+  `onepassword.connect` collection use) come from environment variables in
+  the Semaphore template, the same pattern as `PROXMOX_*` for vm_template.
+
+## Volumes and mounts
+
+- Prefer direct folder (bind) mounts: they are easily readable on the host.
+- NFS paths mounted via fstab on the host are used as regular folder mounts
+  inside containers; list the mount point under the project's `volumes:` so
+  the role creates it when missing (a no-op when it is already a mount).
+- `state: absent` removes containers and the compose network but keeps the
+  project directory and data; `remove_volumes` is never set by the role.
+
+## Scheduling
+
+Semaphore templates run `playbooks/docker_compose.yml` against
+`inventories/production/proxmox.yml`. Variable names and playbook paths
+changed here need matching template updates; Semaphore templates also carry
+the base64 secret environment variables (e.g. `OP_CONNECT_CREDENTIALS_B64`).
