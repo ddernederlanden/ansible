@@ -1,8 +1,7 @@
-# update_servers
+# system_update
 
-Playbook that applies OS package updates across the fleet, reboots when needed,
-and, as of the `feat/apt-cleanup` change, cleans up after the upgrade so the
-root filesystem does not slowly fill up.
+Role that applies OS package updates across the fleet, reboots when needed,
+and cleans up after the upgrade so the root filesystem does not slowly fill up.
 
 ## What it does
 
@@ -13,7 +12,7 @@ For every host in the inventory:
 2. **RHEL family** (CentOS/RHEL/AlmaLinux/CloudLinux/Rocky):
    `dnf name=* state=latest`.
 3. **Debian / Ubuntu reboot**: checks `/var/run/reboot-required` and reboots if
-   it exists. Hosts listed in `update_servers_no_reboot_hosts` (currently only `oss01`) get the
+   it exists. Hosts listed in `system_update_no_reboot_hosts` (currently only `oss01`) get the
    reboot *scheduled* (`shutdown -r +30`) instead, so a host that runs this
    playbook on a schedule is not interrupted mid-run.
 
@@ -50,11 +49,11 @@ Notes:
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yml playbooks/update_servers.yml
+ansible-playbook -i inventories/production/proxmox.yml playbooks/system_update.yml
 ```
 
-`update_servers_no_reboot_hosts` is a role default in
-`roles/update_servers/defaults/main.yml`; add a host there if it must not be
+`system_update_no_reboot_hosts` is a role default in
+`roles/system_update/defaults/main.yml`; add a host there if it must not be
 rebooted mid-run (its reboot is scheduled +30 min instead).
 
 ## Tested
@@ -109,9 +108,9 @@ all:
       ansible_user: root
 EOF
 
-ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/update_servers.yml
+ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/system_update.yml
 # re-run to confirm autoremove is idempotent (ok, not changed)
-ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/update_servers.yml
+ansible-playbook -i /tmp/apt-test-inventory.yml playbooks/system_update.yml
 
 # inspect: orphans gone + cache emptied
 docker exec apt-test bash -c 'dpkg -l | grep -iE "libpcap|libdbus" || echo "orphans gone"; ls /var/cache/apt/archives/*.deb 2>/dev/null | wc -l'
