@@ -23,25 +23,6 @@ jobs:
       - name: ansible-lint
         run: ansible-lint
 
-  # Same lint inside a debian:trixie container, matching the fleet.
-  lint-debian:
-    runs-on: ubuntu-latest
-    container: debian:trixie
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install pinned tooling
-        run: >-
-          apt-get update -qq &&
-          apt-get install -y -qq python3-pip git &&
-          pip install --break-system-packages
-          ansible-core==2.19.11 ansible-lint==26.11.1 yamllint==1.38.0
-      - name: Install collections
-        run: ansible-galaxy collection install -r requirements.yml
-      - name: yamllint
-        run: yamllint .
-      - name: ansible-lint
-        run: ansible-lint
-
   test:
     runs-on: ubuntu-latest
     steps:

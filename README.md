@@ -65,12 +65,11 @@ ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
 
 ## CI
 
-`.github/workflows/ci.yml` runs `yamllint .` and `ansible-lint` on
-ubuntu-latest and inside a `debian:trixie` container (matching the fleet),
-plus the `tests/docker_compose/run-test.sh` integration test (which runs
-the playbook against a privileged `debian:trixie` container). Triggers:
-pull requests (any branch), pushes to main (post-merge check), and manual
-`workflow_dispatch`.
+`.github/workflows/ci.yml` runs `yamllint .` and `ansible-lint`, plus the
+`tests/docker_compose/run-test.sh` integration test (which runs the
+playbook against a privileged `debian:trixie` container, so Debian-specific
+behavior is covered there). Triggers: pull requests (any branch), pushes
+to main (post-merge check), and manual `workflow_dispatch`.
 
 ## Scheduling
 
