@@ -1,4 +1,15 @@
 ---
+# Fetch this project's 1Password secrets through the shared library role;
+# it resets its values fact on every include, so a previous project's
+# secrets never leak into this project's .env. Runs before anything is
+# written: a bad Connect configuration or a wrong item/field label fails
+# the run, not a half-built project dir.
+- name: Fetch the project's 1Password secrets
+  ansible.builtin.include_role:
+    name: onepassword_secrets
+  vars:
+    onepassword_secrets_items: "{{ project['onepassword_secrets'] | default([]) }}"
+
 # docker_compose_project_dir is passed in by the include in main.yml.
 - name: Ensure the project directory exists
   ansible.builtin.file:
@@ -75,7 +86,10 @@
     dest: "{{ docker_compose_project_dir }}/.env"
     mode: "0600"
   vars:
-    project_env: "{{ project['env'] | default({}) }}"
+    # Fetched 1Password values win over static env on a name collision.
+    project_env: >-
+      {{ (project['env'] | default({}))
+         | combine(onepassword_secrets_values | default({})) }}
   no_log: true
 
 - name: Ensure the project is in the desired state

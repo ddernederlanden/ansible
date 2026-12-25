@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end test for roles/docker_compose against a debian:trixie
-# container: install path, deploy, idempotency, secret handling, absent.
-# Used by .github/workflows/ci.yml; runnable locally (needs docker).
+# container: install path, deploy, idempotency, secret handling, 1Password
+# Connect plumbing (stub server), absent. Used by .github/workflows/ci.yml;
+# runnable locally (needs docker).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -10,7 +11,10 @@ NETWORK="ct-net-ci"
 TEST_PORT=18080
 WORKDIR="$(mktemp -d)"
 
+STUB_PID=""
+
 cleanup() {
+  kill "${STUB_PID:-}" 2>/dev/null || true
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
   rm -rf "$WORKDIR"
@@ -72,7 +76,7 @@ if [ "$SSH_OK" != 1 ]; then echo "FAIL: ssh never came up"; exit 1; fi
 run_playbook() {
   ansible-playbook -i "$WORKDIR/inventory.yml" \
     "$REPO_ROOT/playbooks/docker_compose.yml" \
-    -e "@$REPO_ROOT/tests/docker_compose/vars/test-app.yaml" \
+    -e "@$REPO_ROOT/tests/docker_compose/vars/test-app.yml" \
     -e "test_app_src=$REPO_ROOT/tests/docker_compose/files/compose.yml.j2" \
     -e "test_app_host_port=$TEST_PORT"
 }
@@ -143,10 +147,77 @@ if ! docker exec "$CONTAINER" stat -c '%a' /srv/test-app/.env | grep -q '^600$';
   exit 1
 fi
 
+# Phase 4: onepassword_secrets against a stub Connect server. The fetch
+# task runs on the controller (delegate_to: localhost); in this harness the
+# stub lives there too. The EXIT trap stops the stub.
+STUB_PORT=18081
+python3 "$REPO_ROOT/tests/docker_compose/files/stub-connect.py" "$STUB_PORT" &
+STUB_PID=$!
+STUB_UP=0
+for _ in $(seq 1 20); do
+  if curl -fsS "http://127.0.0.1:$STUB_PORT/v1/vaults" >/dev/null 2>&1; then
+    STUB_UP=1
+    break
+  fi
+  sleep 0.2
+done
+if [ "$STUB_UP" != 1 ]; then
+  echo "FAIL: stub Connect server never came up"
+  exit 1
+fi
+
+run_op_playbook() {
+  ansible-playbook -i "$WORKDIR/inventory.yml" \
+    "$REPO_ROOT/playbooks/docker_compose.yml" \
+    -e "@$REPO_ROOT/tests/docker_compose/vars/onepassword-app.yml" \
+    -e "test_app_src=$REPO_ROOT/tests/docker_compose/files/compose.yml.j2" \
+    -e "test_app_host_port=18082" \
+    -e "stub_connect_port=$STUB_PORT"
+}
+
+OP_OUT="$WORKDIR/op-out.txt"
+if ! run_op_playbook >"$OP_OUT" 2>&1; then
+  echo "FAIL: onepassword run failed"
+  cat "$OP_OUT"
+  exit 1
+fi
+# The fetched value lands in .env, and only there: the playbook output
+# must not contain it (no_log on the fetch and the .env render).
+if ! docker exec "$CONTAINER" cat /srv/op-app/.env | grep -q '^STUB_ENV=stub-secret-value'; then
+  echo "FAIL: .env missing the fetched 1Password value"
+  exit 1
+fi
+if grep -q 'stub-secret-value' "$OP_OUT"; then
+  echo "FAIL: fetched secret leaked into the playbook output"
+  exit 1
+fi
+
+# The 1Password path must be idempotent too.
+if ! run_op_playbook | grep -q "changed=0"; then
+  echo "FAIL: 1Password path not idempotent"
+  exit 1
+fi
+
+# An empty field value must fail the run before anything is rendered.
+if ansible-playbook -i "$WORKDIR/inventory.yml" \
+    "$REPO_ROOT/playbooks/docker_compose.yml" \
+    -e "@$REPO_ROOT/tests/docker_compose/vars/onepassword-empty.yml" \
+    -e "test_app_src=$REPO_ROOT/tests/docker_compose/files/compose.yml.j2" \
+    -e "test_app_host_port=18082" \
+    -e "stub_connect_port=$STUB_PORT" >"$OP_OUT" 2>&1; then
+  echo "FAIL: empty 1Password value did not fail the run"
+  exit 1
+fi
+if ! grep -q 'resolved to an empty value' "$OP_OUT"; then
+  echo "FAIL: empty-value failure was not reported clearly"
+  cat "$OP_OUT"
+  exit 1
+fi
+
 # state: absent removes the containers and keeps the project dir.
 ansible-playbook -i "$WORKDIR/inventory.yml" \
   "$REPO_ROOT/playbooks/docker_compose.yml" \
-  -e "@$REPO_ROOT/tests/docker_compose/vars/test-app-absent.yaml" >/dev/null
+  -e "@$REPO_ROOT/tests/docker_compose/vars/test-app-absent.yml" >/dev/null
 if docker exec "$CONTAINER" docker ps -a --format '{{.Names}}' | grep -q test-app; then
   echo "FAIL: containers still present after absent"
   exit 1

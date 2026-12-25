@@ -24,6 +24,7 @@ Each entry in `docker_compose_projects`:
 | `compose_files` | no | `[]` | List of `{src, dest}`: compose files rendered as Jinja2 templates into `project_dir` |
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
+| `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller by the shared `onepassword_secrets` library role under `no_log`, empty values fail the run |
 | `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories |
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
@@ -45,6 +46,9 @@ docker_compose_projects:
         mode: "0640"
     env:
       MYAPP_PORT: "8090"
+    onepassword_secrets:
+      - item: stack01-frigate
+        field: FRIGATE_RTSP_PASSWORD
     volumes:
       - /srv/myapp/data
 ```
@@ -64,6 +68,15 @@ docker_compose_projects:
   logged. Base64 secrets arrive from Semaphore as environment variables and
   are decoded in host_vars; an empty value fails the run before anything is
   written.
+- Projects can pull secrets from 1Password Connect instead of base64
+  environment variables: declare `onepassword_secrets` entries
+  (`{item, field, env?}`); the shared `onepassword_secrets` library role
+  fetches each field on the Ansible controller (which holds
+  `OP_CONNECT_TOKEN` and can reach Connect; the target hosts are firewalled
+  off from it) and the values are merged into the project's `.env`,
+  overriding same-named `env:` keys. Configure `onepassword_secrets_url`
+  and `onepassword_secrets_vault` (group_vars); an empty value fails the
+  run before anything is written.
 - For container-user readability without world-readable modes, match the
   file's group to the container user's gid (e.g. 1Password Connect's
   `opuser` is gid 999) and use mode 0640.
@@ -85,8 +98,8 @@ docker_compose_projects:
    templates directory), adding `${VAR}` hooks only where you want
    host-level control; pin the image tags.
 2. Add a `docker_compose_projects` entry on the target host pointing at it.
-3. Run `playbooks/docker_compose.yml`; move anything secret into `env:` or
-   `secret_files:`.
+3. Run `playbooks/docker_compose.yml`; move anything secret into `env:`,
+   `secret_files:` or `onepassword_secrets:` (1Password Connect).
 
 ## Tested (docker)
 
@@ -102,6 +115,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 5 | Empty secret source | Run fails before writing with the "unset or empty environment variable" message |
 | 6 | `state: absent` | Containers and network removed; project dir and data kept |
 | 7 | Full 1Password Connect project (templates/onepassword-connect, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
+| 8 | `onepassword_secrets` against a stub Connect server (fetched value lands in `.env`, static `env:` keys survive, fetched secret never appears in playbook output, rerun `changed=0`, empty field value fails the run with a clear message) | All as expected |
 
 Docker-in-docker note: docker-ce 29 defaults to the containerd/overlayfs
 snapshotter, which cannot nest inside this test container; the test docker

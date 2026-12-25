@@ -6,8 +6,17 @@
       - docker_compose_projects | rejectattr('name', 'defined') | list | length == 0
       - docker_compose_projects | map(attribute='name') | unique | list | length
         == docker_compose_projects | length
-    fail_msg: docker_compose_projects must be a list of entries with unique names.
+      - onepassword_entries | rejectattr('item', 'defined') | list | length == 0
+      - onepassword_entries | rejectattr('field', 'defined') | list | length == 0
+    fail_msg: >-
+      docker_compose_projects must be a list of entries with unique names;
+      onepassword_secrets entries need item and field.
     quiet: true
+  vars:
+    onepassword_entries: >-
+      {{ docker_compose_projects
+         | selectattr('onepassword_secrets', 'defined')
+         | map(attribute='onepassword_secrets') | flatten }}
 
 # Docker's own install steps for Debian, in their order: drop conflicting
 # packages, add their repo, install docker-ce + plugins, keep it running.

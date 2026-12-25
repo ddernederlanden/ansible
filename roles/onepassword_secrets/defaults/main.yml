@@ -1,0 +1,16 @@
+---
+# Declarations to fetch: a list of {item, field, env?} entries. Callers
+# provide their own list (host_vars for direct use, include vars when
+# embedded in another role); env defaults to the field label.
+onepassword_secrets_items: []
+
+# Connect endpoint, reachable from the Ansible controller (where the
+# fetch runs). From oss01 itself that is http://oss01:8080.
+onepassword_secrets_url: ""
+
+# Vault granted to the Connect server; the name resolves to an ID.
+onepassword_secrets_vault: ""
+
+# Never committed: read from the controller environment (the Semaphore
+# template sets OP_CONNECT_TOKEN).
+onepassword_secrets_token: "{{ lookup('env', 'OP_CONNECT_TOKEN') }}"
