@@ -25,7 +25,7 @@ docker_compose_projects:
         owner: root
         group: root
         mode: "0755"
-      - path: /etc/letsencrypt
+      - path: /mnt/frigate/letsencrypt
         owner: root
         group: root
         mode: "0755"
