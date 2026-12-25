@@ -2,13 +2,15 @@
 # Do not edit directly.
 # Adopted from the hand-managed /root/frigate-app stack on stack01.
 # FRIGATE_RTSP_PASSWORD is injected through .env (onepassword_secrets),
-# never committed here.
+# never committed here. Image and host ports are override hooks with the
+# pinned values as defaults; set them in host_vars when a host needs a
+# different tag or a locally colliding port.
 services:
   frigate:
     container_name: frigate
     privileged: true
     restart: unless-stopped
-    image: ghcr.io/blakeblackshear/frigate:0.18.2
+    image: "{{ frigate_image | default('ghcr.io/blakeblackshear/frigate:0.18.4') }}"
     shm_size: "144mb"
     devices:
       - /dev/apex_0:/dev/apex_0
@@ -16,17 +18,18 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /mnt/frigate/config/:/config/:rw
       - /mnt/frigate/storage:/media/frigate
+      - /mnt/frigate/letsencrypt:/etc/letsencrypt
       - type: tmpfs
         target: /tmp/cache
         tmpfs:
           size: 1000000000
     ports:
-      - "5000:5000"
-      - "1935:1935" # RTMP feeds
-      - "1984:1984" # go2rtc
-      - "8971:8971"
-      - "8554:8554"
-      - "8555:8555/tcp" # WebRTC over tcp
-      - "8555:8555/udp"
+      - "{{ frigate_ui_port | default(5000) }}:5000"
+      - "{{ frigate_rtmp_port | default(1935) }}:1935" # RTMP feeds
+      - "{{ frigate_go2rtc_port | default(1984) }}:1984" # go2rtc
+      - "{{ frigate_https_port | default(8971) }}:8971" # external HTTPS
+      - "{{ frigate_rtsp_port | default(8554) }}:8554"
+      - "{{ frigate_webrtc_tcp_port | default(8555) }}:8555/tcp" # WebRTC over tcp
+      - "{{ frigate_webrtc_udp_port | default(8555) }}:8555/udp"
     environment:
       FRIGATE_RTSP_PASSWORD: "${FRIGATE_RTSP_PASSWORD}"

@@ -17,7 +17,10 @@ Conventions for running Docker Compose workloads from this repo
   without maintaining a fork; pin image tags either way.
 - Ports, networks, named volumes and image versions are declared in the
   compose file; the role adds host-side concerns only (directories, secret
-  files, `.env`, pull policy, state).
+  files, `.env`, pull policy, state). Per-app templates may expose override
+  hooks with the pinned values as defaults (e.g. `frigate_image`,
+  `frigate_ui_port`, `onepassword_connect_api_port`), set in host_vars when
+  a host needs a different tag or a colliding port.
 - The role installs Docker from the official Docker apt repository (Docker's
   own steps: remove conflicting packages, add their repo, install `docker-ce`
   + plugins) and only when at least one compose project is defined on the
