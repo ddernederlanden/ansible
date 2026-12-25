@@ -63,6 +63,11 @@ docker_compose_projects:
   without maintaining a fork).
 - Image tags, ports, networks and named volumes are declared in the compose
   file itself; pin image tags, never track `:latest`.
+- Per-app templates may expose override hooks with the pinned values as
+  Jinja defaults (e.g. `frigate_image`, `frigate_ui_port`,
+  `onepassword_connect_api_port`): set them in host_vars when a host needs
+  a different image tag or a port that collides locally. The pin stays
+  visible in the template, so bumps are reviewable template edits.
 - Secrets live only in `env:` and `secret_files:` (both rendered under
   `no_log`); never in the compose files, so nothing secret is committed or
   logged. Base64 secrets arrive from Semaphore as environment variables and
@@ -116,6 +121,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 6 | `state: absent` | Containers and network removed; project dir and data kept |
 | 7 | Full 1Password Connect project (templates/onepassword-connect, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
 | 8 | `onepassword_secrets` against a stub Connect server (fetched value lands in `.env`, static `env:` keys survive, fetched secret never appears in playbook output, rerun `changed=0`, empty field value fails the run with a clear message) | All as expected |
+| 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
 
 Docker-in-docker note: docker-ce 29 defaults to the containerd/overlayfs
 snapshotter, which cannot nest inside this test container; the test docker
