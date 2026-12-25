@@ -5,7 +5,8 @@
 onepassword_secrets_items: []
 
 # Connect endpoint, reachable from the Ansible controller (where the
-# fetch runs). From oss01 itself that is http://oss01:8080.
+# fetch runs). From oss01 itself that is http://oss01.itty.nl:8080; the
+# bare hostname does not resolve there, so use the FQDN.
 onepassword_secrets_url: ""
 
 # Vault granted to the Connect server; the name resolves to an ID.

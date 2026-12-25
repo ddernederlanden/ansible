@@ -7,9 +7,10 @@ ansible_managed: "Managed by Ansible (ddernederlanden/ansible)"
 # 1Password Connect on oss01. The onepassword_secrets library role fetches
 # secrets on the Ansible controller (the Semaphore container on oss01
 # reaches Connect locally; the target hosts are firewalled off from it).
+# Use the FQDN: the bare hostname does not resolve inside the container.
 # The token comes from the controller environment (OP_CONNECT_TOKEN, set
 # by the Semaphore template).
-onepassword_secrets_url: "http://oss01:8080"
+onepassword_secrets_url: "http://oss01.itty.nl:8080"
 onepassword_secrets_vault: "hl-connect"
 
 # Desired users on every host; merged with any users_accounts from
