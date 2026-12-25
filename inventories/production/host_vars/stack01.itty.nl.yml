@@ -26,3 +26,27 @@ docker_compose_projects:
         owner: root
         group: root
         mode: "0755"
+
+  # Immich photos stack; uploads live on an NFS mount (host-level, in
+  # fstab), the postgres data dir under the project directory.
+  - name: immich
+    state: present
+    compose_files:
+      - src: immich/docker-compose.yml.j2
+        dest: docker-compose.yml
+    env:
+      UPLOAD_LOCATION: /mnt/data-immich/library
+      DB_DATA_LOCATION: ./postgres
+      TZ: Europe/Amsterdam
+      DB_USERNAME: postgres
+      DB_DATABASE_NAME: immich
+    onepassword_secrets:
+      - item: stack01-immich
+        field: DB_PASSWORD
+    # DB_DATA_LOCATION is relative, so ./postgres resolves to this path;
+    # vector:systemd-journal 0700 matches what the container writes.
+    volumes:
+      - path: "{{ docker_compose_projects_base }}/immich/postgres"
+        owner: vector
+        group: systemd-journal
+        mode: "0700"

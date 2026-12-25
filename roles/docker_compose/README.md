@@ -53,11 +53,9 @@ docker_compose_projects:
 
 ## Adopting an existing compose app
 
-1. Copy the app's compose file into `templates/<app>/`, adding `${VAR}`
-   hooks only where you want host-level control; pin the image tags.
-2. Add a `docker_compose_projects` entry on the target host pointing at it.
-3. Run `playbooks/docker_compose.yml`; move anything secret into `env:`,
-   `secret_files:` or `onepassword_secrets:` (1Password Connect).
+Follow the standard in `docs/docker-compose.md` (mirror the live stack into
+`templates/<app>/`, hook images and ports, secrets via `onepassword_secrets:`,
+declare mount ownership, then cut over).
 
 ## Tested (docker)
 
@@ -75,6 +73,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 7 | Full 1Password Connect project (templates/onepassword-connect, stand-in images, credentials from a base64 env var) | api on 8080, sync on 8081, credentials file 0640 root:999 (the connect image's opuser gid), `data/` created; default-tag render passes `docker compose config` with the pinned 1.8.5 images |
 | 8 | `onepassword_secrets` against a stub Connect server (fetched value lands in `.env`, static `env:` keys survive, fetched secret never appears in playbook output, rerun `changed=0`, empty field value fails the run with a clear message) | All as expected |
 | 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
+| 10 | immich template render with hooks unset (pinned defaults, digest pins) and with overrides set (server/ML/postgres/valkey images + UI port); both renders pass `docker compose config` | Defaults and overrides render as expected |
 
 Docker-in-docker note: docker-ce 29's containerd/overlayfs snapshotter
 cannot nest inside the test container, so the test dockerd runs with

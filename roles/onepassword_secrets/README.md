@@ -18,8 +18,7 @@ onepassword_secrets_items:
   - item: stack01-frigate
     field: FRIGATE_RTSP_PASSWORD
   - item: stack01-immich
-    field: DB_PASSWORD
-    env: IMMICH_DB_PASSWORD   # defaults to the field label
+    field: DB_PASSWORD   # env defaults to the label, which is the var immich reads
 
 - name: Fetch secrets from 1Password
   ansible.builtin.include_role:
