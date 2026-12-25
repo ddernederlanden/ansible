@@ -64,6 +64,30 @@ Conventions for running Docker Compose workloads from this repo
 - `state: absent` removes containers and the compose network but keeps the
   project directory and data; `remove_volumes` is never set by the role.
 
+## Adopting a compose app
+
+The standard for new and adopted stacks (onepassword-connect, frigate and
+immich follow it):
+
+1. Mirror the live stack into `roles/docker_compose/templates/<app>/docker-compose.yml.j2`:
+   keep services, mounts, healthchecks and resource limits as-is; drop
+   installer boilerplate. Name the render `docker-compose.yml`.
+2. Pin image tags in the template and expose them as override hooks with the
+   pin as the Jinja default (`<app>_image`, digest pins included), plus a hook
+   per published port (`<app>_ui_port`, ...). Set hooks in host_vars only when
+   a host needs a different tag or a locally colliding port.
+3. Secrets never go in the compose file: non-secret config in `env:`, secrets
+   via `onepassword_secrets:` (item `<host>-<app>` in the vault granted to
+   Connect). Label the 1Password field after the env var it feeds, so no `env:`
+   mapping is needed.
+4. Declare host directories under `volumes:` with the ownership the container
+   expects (dict form for non-root container users). fstab-guaranteed NFS
+   mounts stay host-level; do not list or re-permission them.
+5. Cutover: create the 1Password item, bring the old stack down, move its data
+   into the project dir (under `docker_compose_projects_base`), run
+   `playbooks/docker_compose.yml` scoped with `-l <host>`, verify the stack is
+   healthy and the data intact, then clean up the old directory.
+
 ## Scheduling
 
 Semaphore templates run `playbooks/docker_compose.yml` against
