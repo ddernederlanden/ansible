@@ -18,6 +18,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /mnt/frigate/config/:/config/:rw
       - /mnt/frigate/storage:/media/frigate
+      - /etc/letsencrypt:/etc/letsencrypt
       - type: tmpfs
         target: /tmp/cache
         tmpfs:

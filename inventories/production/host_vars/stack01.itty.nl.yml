@@ -25,3 +25,7 @@ docker_compose_projects:
         owner: root
         group: root
         mode: "0755"
+      - path: /etc/letsencrypt
+        owner: root
+        group: root
+        mode: "0755"
