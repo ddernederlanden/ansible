@@ -1,16 +1,10 @@
 # docker_compose
 
-Generic, idempotent role for managing Docker Compose projects. One role for
-all apps: every project is declared in the `docker_compose_projects` list
-(host_vars/group_vars); per-app compose templates live in this role's
-`templates/<app>/` and are only referenced from the project entry.
-
-Deploys with `community.docker.docker_compose_v2` (the `docker compose`
-CLI), never shell commands. Installs Docker from the official Docker apt
-repository (Docker's own steps: remove conflicting packages, add their repo,
-install `docker-ce` + plugins) when a compose project is defined on the
-host; set `docker_compose_install_docker: false` where Docker is managed
-elsewhere.
+Generic, idempotent role for Docker Compose projects: every project is
+declared in `docker_compose_projects` (host_vars/group_vars) and managed
+by this app-agnostic role via `community.docker.docker_compose_v2`.
+Conventions (secrets, volumes, templates, scheduling) live in
+`docs/docker-compose.md`.
 
 ## Project schema
 
@@ -29,6 +23,10 @@ Each entry in `docker_compose_projects`:
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
+
+`compose_files[].src` resolves against this role's `templates/` directory;
+the `dest` values are relative to `project_dir`. Absolute paths work
+everywhere.
 
 Example (host_vars):
 
@@ -53,55 +51,10 @@ docker_compose_projects:
       - /srv/myapp/data
 ```
 
-## Conventions
-
-- `secret_files[].dest` is relative to `project_dir` unless absolute;
-  `compose_files[].src` resolves against this role's `templates/`
-  directory (per-app templates live in `templates/<app>/`), and absolute
-  paths work too. A developer-supplied compose file can be dropped in
-  as-is (it is still templated, so `${VAR}` hooks can be added where needed
-  without maintaining a fork).
-- Image tags, ports, networks and named volumes are declared in the compose
-  file itself; pin image tags, never track `:latest`.
-- Per-app templates may expose override hooks with the pinned values as
-  Jinja defaults (e.g. `frigate_image`, `frigate_ui_port`,
-  `onepassword_connect_api_port`): set them in host_vars when a host needs
-  a different image tag or a port that collides locally. The pin stays
-  visible in the template, so bumps are reviewable template edits.
-- Secrets live only in `env:` and `secret_files:` (both rendered under
-  `no_log`); never in the compose files, so nothing secret is committed or
-  logged. Base64 secrets arrive from Semaphore as environment variables and
-  are decoded in host_vars; an empty value fails the run before anything is
-  written.
-- Projects can pull secrets from 1Password Connect instead of base64
-  environment variables: declare `onepassword_secrets` entries
-  (`{item, field, env?}`); the shared `onepassword_secrets` library role
-  fetches each field on the Ansible controller (which holds
-  `OP_CONNECT_TOKEN` and can reach Connect; the target hosts are firewalled
-  off from it) and the values are merged into the project's `.env`,
-  overriding same-named `env:` keys. Configure `onepassword_secrets_url`
-  and `onepassword_secrets_vault` (group_vars); an empty value fails the
-  run before anything is written.
-- For container-user readability without world-readable modes, match the
-  file's group to the container user's gid (e.g. 1Password Connect's
-  `opuser` is gid 999) and use mode 0640.
-- Projects live under `docker_compose_projects_base` by default; set
-  `project_dir` to a name for a different directory there, or to an
-  absolute path only for data that cannot be moved.
-- Bind mounts stay direct folder mounts: they are host-readable, and
-  NFS-backed paths (mounted via fstab on the host) simply appear as regular
-  directories; list them under `volumes:` so the role creates the mount
-  point when it is missing. Use the dict form (`{path, owner, group, mode}`)
-  when a non-root container user must write to the directory (e.g. 1Password
-  Connect's sqlite database, `opuser` uid/gid 999, mode 0700).
-- The role only manages the `docker` service on systemd hosts; containers
-  and other non-systemd setups run dockerd outside the role.
-
 ## Adopting an existing compose app
 
-1. Copy the app's compose file into `templates/<app>/` (this role's
-   templates directory), adding `${VAR}` hooks only where you want
-   host-level control; pin the image tags.
+1. Copy the app's compose file into `templates/<app>/`, adding `${VAR}`
+   hooks only where you want host-level control; pin the image tags.
 2. Add a `docker_compose_projects` entry on the target host pointing at it.
 3. Run `playbooks/docker_compose.yml`; move anything secret into `env:`,
    `secret_files:` or `onepassword_secrets:` (1Password Connect).
@@ -123,16 +76,9 @@ systemd, dockerd started manually; SSH from the controller):
 | 8 | `onepassword_secrets` against a stub Connect server (fetched value lands in `.env`, static `env:` keys survive, fetched secret never appears in playbook output, rerun `changed=0`, empty field value fails the run with a clear message) | All as expected |
 | 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
 
-Docker-in-docker note: docker-ce 29 defaults to the containerd/overlayfs
-snapshotter, which cannot nest inside this test container; the test docker
-daemon runs with `--storage-driver=vfs` (real hosts use overlay2 normally).
+Docker-in-docker note: docker-ce 29's containerd/overlayfs snapshotter
+cannot nest inside the test container, so the test dockerd runs with
+`--storage-driver=vfs` (real hosts use overlay2).
 
-The harness is committed and runs in CI (`.github/workflows/ci.yml`):
-
-```
-bash tests/docker_compose/run-test.sh
-```
-
-It boots a privileged `debian:trixie` container, runs the playbook
-(install + deploy + idempotency + secret handling + absent) and asserts
-the results; needs only docker and ansible on the machine.
+Run it locally with `bash tests/docker_compose/run-test.sh` (needs only
+docker and ansible; it runs in CI).

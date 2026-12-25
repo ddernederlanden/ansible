@@ -1,11 +1,8 @@
 # {{ ansible_managed }}.
-# Do not edit directly.
-# Upstream reference:
+# Do not edit directly. Upstream:
 # https://i.1password.com/media/1password-connect/docker-compose.yaml
-#
-# The credentials JSON is written by the docker_compose role from
-# OP_CONNECT_CREDENTIALS_B64 (Semaphore secret); ./data is a direct folder
-# mount so the Connect database stays host-readable.
+# Credentials JSON comes from OP_CONNECT_CREDENTIALS_B64; ./data is a
+# folder mount so the Connect database stays host-readable.
 services:
   op-connect-api:
     image: "{{ onepassword_connect_api_image | default('1password/connect-api:1.8.5') }}"

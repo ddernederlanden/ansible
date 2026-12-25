@@ -1,10 +1,7 @@
 # {{ ansible_managed }}.
-# Do not edit directly.
-# Adopted from the hand-managed /root/frigate-app stack on stack01.
-# FRIGATE_RTSP_PASSWORD is injected through .env (onepassword_secrets),
-# never committed here. Image and host ports are override hooks with the
-# pinned values as defaults; set them in host_vars when a host needs a
-# different tag or a locally colliding port.
+# Do not edit directly. Adopted from the hand-managed /root/frigate-app stack.
+# FRIGATE_RTSP_PASSWORD comes from .env (onepassword_secrets); image and
+# host ports are override hooks with the pinned values as defaults.
 services:
   frigate:
     container_name: frigate

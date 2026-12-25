@@ -1,8 +1,6 @@
 ---
-# Install Docker from the official Docker apt repository (Docker's own
-# steps: remove conflicting packages, add their repo, install docker-ce +
-# plugins). Only runs when at least one compose project is defined on the
-# host; set to false where Docker is managed outside this role.
+# Install Docker from the official apt repo (only when a project is
+# defined); set false where Docker is managed elsewhere.
 docker_compose_install_docker: true
 
 # Packages Docker's instructions remove as conflicting with docker-ce.
@@ -27,12 +25,10 @@ docker_compose_apt_repo: "https://download.docker.com/linux/debian"
 
 docker_compose_apt_cache_valid_time: 3600
 
-# Base directory for compose projects: relative project_dir values (or the
-# project name when unset) resolve under it. Absolute project_dir paths
-# bypass it, for data that cannot be moved.
+# Relative project_dir values (or the project name) resolve under this;
+# absolute paths bypass it.
 docker_compose_projects_base: /opt/compose
 
-# Projects managed by this role; see README.md for the schema. Entries need
-# unique names. Per-app compose templates live in this role's
-# templates/<app>/ and are referenced from the project entry.
+# Projects managed by this role; see README.md for the schema. Per-app
+# compose templates live in templates/<app>/.
 docker_compose_projects: []
