@@ -1,13 +1,19 @@
 # {{ ansible_managed }}.
-# Do not edit directly. Adopted from the hand-managed /root/immich-app stack.
-# DB_PASSWORD comes from .env (onepassword_secrets). Bump the server and
-# machine-learning images together; tags and the UI port are override hooks.
+# Do not edit directly. Adopted from the hand-managed /root/immich-app stack and
+# mirrored from the upstream immich docker-compose.yml
+# (https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml);
+# adopt upstream changes by updating this template. Tags and the UI port are
+# override hooks (pinned defaults); DB_PASSWORD comes from .env; bump the server
+# and machine-learning images together.
 name: immich
 
 services:
   immich-server:
     container_name: immich_server
     image: "{{ immich_server_image | default('ghcr.io/immich-app/immich-server:v3.3.5') }}"
+    # extends:
+    #   file: hwaccel.transcoding.yml
+    #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
     volumes:
       - ${UPLOAD_LOCATION}:/usr/src/app/upload
       - /etc/localtime:/etc/localtime:ro
@@ -24,7 +30,12 @@ services:
 
   immich-machine-learning:
     container_name: immich_machine_learning
+    # For hardware acceleration, add one of -[armnn, cuda, rocm, openvino, rknn] to the image tag.
+    # Example tag: ${IMMICH_VERSION:-release}-cuda
     image: "{{ immich_machine_learning_image | default('ghcr.io/immich-app/immich-machine-learning:v3.3.5') }}"
+    # extends: # uncomment this section for hardware acceleration - see https://immich.app/docs/features/ml-hardware-acceleration
+    #   file: hwaccel.ml.yml
+    #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
     volumes:
       - model-cache:/cache
     env_file:
