@@ -1,12 +1,10 @@
 ---
-# Declarations to fetch: a list of {item, field, env?} entries. Callers
-# provide their own list (host_vars for direct use, include vars when
-# embedded in another role); env defaults to the field label.
+# Declarations to fetch: {item, field, env?} entries; env defaults to the
+# field label. Callers provide their own list.
 onepassword_secrets_items: []
 
 # Connect endpoint, reachable from the Ansible controller (where the
-# fetch runs). From oss01 itself that is http://oss01.itty.nl:8080; the
-# bare hostname does not resolve there, so use the FQDN.
+# fetch runs); use the FQDN, the bare hostname does not resolve there.
 onepassword_secrets_url: ""
 
 # Vault granted to the Connect server; the name resolves to an ID.

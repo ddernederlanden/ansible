@@ -26,6 +26,8 @@ Conventions for running Docker Compose workloads from this repo
   + plugins) and only when at least one compose project is defined on the
   host. Set `docker_compose_install_docker: false` where Docker is managed
   elsewhere.
+- The `docker` service is only managed on systemd hosts; containers and
+  other non-systemd setups run dockerd outside the role.
 
 ## Secrets
 

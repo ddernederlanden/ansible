@@ -1,16 +1,12 @@
 ---
-# Fetch this project's 1Password secrets through the shared library role;
-# it resets its values fact on every include, so a previous project's
-# secrets never leak into this project's .env. Runs before anything is
-# written: a bad Connect configuration or a wrong item/field label fails
-# the run, not a half-built project dir.
+# Runs before anything is written; the library role resets its values
+# fact per include, so a previous project's secrets never leak in.
 - name: Fetch the project's 1Password secrets
   ansible.builtin.include_role:
     name: onepassword_secrets
   vars:
     onepassword_secrets_items: "{{ project['onepassword_secrets'] | default([]) }}"
 
-# docker_compose_project_dir is passed in by the include in main.yml.
 - name: Ensure the project directory exists
   ansible.builtin.file:
     path: "{{ docker_compose_project_dir }}"
@@ -18,11 +14,8 @@
     mode: "0755"
 
 - name: Ensure the bind-mount source directories exist
-  # Direct folder mounts stay readable on the host; NFS paths mounted via
-  # fstab are host-level concerns, this only makes sure the directory is
-  # there (and is a no-op when it is already a mount point). Entries are
-  # plain paths (root:root 0755) or {path, owner, group, mode} dicts for
-  # directories a non-root container user must write to.
+  # Dicts set owner/group/mode for directories a non-root container user
+  # writes to; plain paths stay root:root 0755.
   ansible.builtin.file:
     path: "{{ item if item is string else item['path'] }}"
     state: directory
@@ -32,8 +25,7 @@
   loop: "{{ project['volumes'] | default([]) }}"
 
 - name: Render the compose files
-  # Relative src resolves against this role's templates directory (per-app
-  # templates live in templates/<app>/); absolute paths work too.
+  # Relative src resolves against this role's templates/ directory.
   ansible.builtin.template:
     src: "{{ item['src'] }}"
     dest: "{{ docker_compose_project_dir }}/{{ item['dest'] }}"
