@@ -75,7 +75,9 @@ immich and ruby follow it):
 2. Pin image tags in the template and expose them as override hooks with the
    pin as the Jinja default (`<app>_image`, digest pins included), plus a hook
    per published port (`<app>_ui_port`, ...). Set hooks in host_vars only when
-   a host needs a different tag or a locally colliding port.
+   a host needs a different tag or a locally colliding port. Mark each pinned
+   image with a `# renovate: datasource=docker depName=<image>` comment
+   directly above its `image:` line so Renovate proposes tag bumps.
 3. Secrets never go in the compose file: non-secret config in `env:`, secrets
    via `onepassword_secrets:` (item `<host>-<app>` in the vault granted to
    Connect). Label the 1Password field after the env var it feeds, so no `env:`

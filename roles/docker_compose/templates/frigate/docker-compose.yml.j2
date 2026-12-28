@@ -7,6 +7,7 @@ services:
     container_name: frigate
     privileged: true
     restart: unless-stopped
+    # renovate: datasource=docker depName=ghcr.io/blakeblackshear/frigate
     image: "{{ frigate_image | default('ghcr.io/blakeblackshear/frigate:0.18.4') }}"
     shm_size: "144mb"
     devices:

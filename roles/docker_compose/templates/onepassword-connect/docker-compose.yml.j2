@@ -5,6 +5,7 @@
 # folder mount so the Connect database stays host-readable.
 services:
   op-connect-api:
+    # renovate: datasource=docker depName=1password/connect-api
     image: "{{ onepassword_connect_api_image | default('1password/connect-api:1.8.5') }}"
     ports:
       - "{{ onepassword_connect_api_port | default(8080) }}:8080"
@@ -13,6 +14,7 @@ services:
       - "./data:/home/opuser/.op/data"
     restart: unless-stopped
   op-connect-sync:
+    # renovate: datasource=docker depName=1password/connect-sync
     image: "{{ onepassword_connect_sync_image | default('1password/connect-sync:1.8.5') }}"
     ports:
       - "{{ onepassword_connect_sync_port | default(8081) }}:8080"

@@ -2,5 +2,19 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container images pinned via Jinja default() hooks in compose templates, plus any tasks/defaults pins",
+      "managerFilePatterns": [
+        "**/templates/**/*.{yml,yaml}.j2",
+        "**/tasks/**/*.{yml,yaml}",
+        "**/defaults/**/*.{yml,yaml}"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>[a-zA-Z0-9-._]+)\\s+depName=(?<depName>[^\\s]+)\\s*\\n[^\\n]*?default\\('[^']*?:(?<currentValue>[^']+)'\\)"
+      ]
+    }
   ]
 }
