@@ -80,6 +80,20 @@ playbook against a privileged `debian:trixie` container, so Debian-specific
 behavior is covered there). Triggers: pull requests (any branch), pushes
 to main (post-merge check), and manual `workflow_dispatch`.
 
+## Renovate
+
+`.github/workflows/renovate.yml` runs self-hosted Renovate on a schedule
+(`17 3 * * *`) and on `workflow_dispatch`, opening PRs for outdated
+dependencies. It uses a fine-grained PAT in the `RENOVATE_TOKEN` secret
+(not `GITHUB_TOKEN`) so its pull requests trigger CI.
+
+`renovate.json` extends `config:recommended` and adds a regex custom manager
+for the container image pins in `roles/docker_compose/templates/`. Every pin
+carries a `# renovate: datasource=docker depName=<image>` comment above its
+`image:` line, so a Renovate PR bumps that tag in the template. Collection
+pins in `requirements.yml` and the CI action pins are picked up by Renovate's
+built-in managers.
+
 ## Scheduling
 
 Runs are scheduled through Semaphore (config not in this repo): templates

@@ -9,6 +9,7 @@ name: ruby
 services:
   ruby:
     container_name: ruby
+    # renovate: datasource=docker depName=ghcr.io/g0ldd1/ruby-gfx906
     image: "{{ ruby_image | default('ghcr.io/g0ldd1/ruby-gfx906:2.2.3') }}"
     restart: unless-stopped
     # ROCm reaches the GPU through these nodes; the video/render groups
