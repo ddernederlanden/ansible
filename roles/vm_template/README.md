@@ -27,7 +27,7 @@ present in the inventory you run with.
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
+ansible-playbook -i inventories/production/ playbooks/vm_template.yml
 ```
 
 Everything is overridable: `vm_template_template_defs` (the list of image /

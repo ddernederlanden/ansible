@@ -9,13 +9,16 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   explicitly).
 - `requirements.yml`: pinned collections; install once per controller with
   `ansible-galaxy collection install -r requirements.yml`.
-- `inventories/production/`: dynamic Proxmox inventory (`proxmox.yml`,
-  `community.proxmox` plugin) plus `group_vars/` and `host_vars/`.
+- `inventories/production/`: the production inventory directory; point `-i`
+  at it so Ansible loads every source inside it: the dynamic Proxmox
+  inventory (`proxmox.yml`, `community.proxmox` plugin) and the static
+  bare-metal inventory (`baremetal.yml`), plus `group_vars/` and `host_vars/`.
 - `playbooks/`: thin plays that map hosts to roles:
 
   | Playbook | Role | What it does |
   | --- | --- | --- |
   | `docker_compose.yml` | `docker_compose` | Manage Docker Compose projects declared in `docker_compose_projects` |
+  | `ruby.yml` | `ruby` | Download ruby-gfx906 model files with the image's `ruby pull` (idempotent) |
   | `vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
   | `system_update.yml` | `system_update` | apt/dnf upgrades + conditional reboot |
   | `unsloth.yml` | `unsloth` | Manage Unsloth Studio on the ai-agent host (unit, update, service, health) |
@@ -42,13 +45,16 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
 # once per controller:
 ansible-galaxy collection install -r requirements.yml
 
-# from the repo root:
-ansible-playbook -i inventories/production/proxmox.yml playbooks/docker_compose.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/vector.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/system_update.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/unsloth.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/vm_template.yml
-ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
+# from the repo root; -i points at the inventory directory, which loads both
+# the dynamic Proxmox source (proxmox.yml) and the static bare-metal source
+# (baremetal.yml):
+ansible-playbook -i inventories/production/ playbooks/docker_compose.yml
+ansible-playbook -i inventories/production/ playbooks/vector.yml
+ansible-playbook -i inventories/production/ playbooks/system_update.yml
+ansible-playbook -i inventories/production/ playbooks/unsloth.yml
+ansible-playbook -i inventories/production/ playbooks/vm_template.yml
+ansible-playbook -i inventories/production/ playbooks/users.yml
+ansible-playbook -i inventories/production/ playbooks/ruby.yml
 ```
 
 ## Conventions
@@ -77,6 +83,7 @@ to main (post-merge check), and manual `workflow_dispatch`.
 ## Scheduling
 
 Runs are scheduled through Semaphore (config not in this repo): templates
-point at `playbooks/*.yml` and `inventories/production/proxmox.yml`. When
-playbook paths or variable names change, update the Semaphore templates
-accordingly.
+point at `playbooks/*.yml` and the inventory directory
+`inventories/production/`. When playbook paths, variable names or the
+inventory change, update the Semaphore templates accordingly (the `-i` value
+moves from the `proxmox.yml` file to the directory).

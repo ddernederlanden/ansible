@@ -1,0 +1,34 @@
+# {{ ansible_managed }}.
+# Do not edit directly. ruby-gfx906 LLM server (single model), adopted from
+# the hand-managed docker run on franky and mirroring the upstream run
+# command. Image tag, UI port, models dir and service-account uid/gid are
+# override hooks (pinned defaults). Server config (MODEL, MMPROJ, CTX, ...)
+# comes from .env; the model files themselves are managed by the ruby role.
+name: ruby
+
+services:
+  ruby:
+    container_name: ruby
+    image: "{{ ruby_image | default('ghcr.io/g0ldd1/ruby-gfx906:2.2.3') }}"
+    restart: unless-stopped
+    # ROCm reaches the GPU through these nodes; the video/render groups
+    # (resolved on the host) grant access to them.
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - video
+      - render
+    security_opt:
+      - seccomp=unconfined
+    # Run as the ai-agent service account (uid/gid pinned in the inventory).
+    user: "{{ ruby_uid | default(2002) }}:{{ ruby_gid | default(2002) }}"
+    ports:
+      # Bound to all interfaces like the hand-managed run; pin 127.0.0.1 or
+      # set API_KEY in .env if the endpoint must not be network-reachable.
+      - "{{ ruby_ui_port | default(8080) }}:8080"
+    volumes:
+      - "{{ ruby_models_dir | default(docker_compose_projects_base ~ '/ruby/models') }}:/models"
+      - /etc/localtime:/etc/localtime:ro
+    env_file:
+      - .env

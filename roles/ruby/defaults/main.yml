@@ -1,0 +1,17 @@
+---
+# The ruby-gfx906 image used for model downloads; pinned (never :latest).
+# The server container uses the same image via the docker_compose project.
+ruby_image: ghcr.io/g0ldd1/ruby-gfx906:2.2.3
+
+# Models to manage, as ruby pull aliases (see the image's docs/models.md).
+# Empty by default: the role is a no-op until a host declares models.
+ruby_models: []
+
+# Where the model files live on the host (mounted at /models in the
+# container). Override per host together with the docker_compose project's
+# models volume so both point at the same directory.
+ruby_models_dir: /opt/compose/ruby/models
+
+# The account that owns the model files and runs the pull container.
+ruby_uid: 2002
+ruby_gid: 2002

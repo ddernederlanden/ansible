@@ -7,7 +7,7 @@ any user exists and never touches users it does not declare.
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yml playbooks/users.yml
+ansible-playbook -i inventories/production/ playbooks/users.yml
 ```
 
 ## Desired state
