@@ -1,0 +1,41 @@
+---
+# Service account that owns the model files and runs the ruby container.
+# login: false keeps it a service account (account present, no shell/SSH).
+users_accounts:
+  - name: ai-agent
+    uid: 2002
+    gid: 2002
+    login: false
+    state: present
+
+# Models to manage, as ruby pull aliases (see the image's docs/models.md).
+# The ruby role downloads them; the compose project below only serves them.
+ruby_models:
+  - qwen4
+
+# Shared by the ruby role (model download) and the compose project. Keep in
+# sync with the models volume the project declares below.
+ruby_models_dir: /opt/compose/ruby/models
+ruby_uid: 2002
+ruby_gid: 2002
+
+# ruby-gfx906 LLM server, single model (Qwen4-35B-A3B). The model files are
+# managed by the ruby role; this project only runs the server.
+docker_compose_projects:
+  - name: ruby
+    state: present
+    compose_files:
+      - src: ruby/docker-compose.yml.j2
+        dest: docker-compose.yml
+    # Server config; rendered into .env and passed to the container.
+    env:
+      MODEL: Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      MMPROJ: mmproj-Qwen4-35B-A3B-BF16.gguf
+      G9_VISION_GPU: "1"
+      CTX: "230000"
+    # The models dir is owned by the service account that runs the container.
+    volumes:
+      - path: "{{ ruby_models_dir }}"
+        owner: ai-agent
+        group: ai-agent
+        mode: "0755"

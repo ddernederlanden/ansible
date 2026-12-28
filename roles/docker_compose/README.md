@@ -74,6 +74,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 8 | `onepassword_secrets` against a stub Connect server (fetched value lands in `.env`, static `env:` keys survive, fetched secret never appears in playbook output, rerun `changed=0`, empty field value fails the run with a clear message) | All as expected |
 | 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
 | 10 | immich template render with hooks unset (pinned defaults, digest pins) and with overrides set (server/ML/postgres/valkey images + UI port); both renders pass `docker compose config` | Defaults and overrides render as expected |
+| 11 | ruby template render with hooks unset (pinned image 2.2.3, port 8080, uid 2002) and with overrides set (image, port, uid/gid, models dir); both renders pass `docker compose config` | Defaults and overrides render as expected |
 
 Docker-in-docker note: docker-ce 29's containerd/overlayfs snapshotter
 cannot nest inside the test container, so the test dockerd runs with

@@ -1,0 +1,11 @@
+---
+# Static inventory for bare-metal hosts (not managed by Proxmox). Ansible
+# loads every source in the inventory directory, so pointing -i at
+# inventories/production/ picks this up alongside the proxmox.yml plugin.
+all:
+  hosts:
+    # Bare-metal GPU host (Debian 13, i7-3770K, 4x8GB DDR3, AMD MI50 32GB).
+    # DNS resolves franky.vanderhoevenlaan.nl here; the inventory uses the
+    # short name, so pin the address explicitly.
+    franky:
+      ansible_host: 10.26.7.49

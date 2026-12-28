@@ -1,0 +1,55 @@
+---
+- name: Ensure the models directory exists
+  ansible.builtin.file:
+    path: "{{ ruby_models_dir }}"
+    state: directory
+    owner: "{{ ruby_uid }}"
+    group: "{{ ruby_gid }}"
+    mode: "0755"
+  when: ruby_models | length > 0
+
+- name: Ask ruby which models still need downloading
+  # --dry-run reads the card and the recorded sha256s without writing; the
+  # "nothing downloaded" line is the idempotency gate for the real pull.
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - -v
+      - "{{ ruby_models_dir }}:/models"
+      - "{{ ruby_image }}"
+      - pull
+      - "{{ item }}"
+      - --dry-run
+  register: ruby_pull_dry_run
+  changed_when: false
+  loop: "{{ ruby_models }}"
+  loop_control:
+    label: "{{ item }}"
+  when: ruby_models | length > 0
+
+- name: Pull the models that are not present yet
+  # Runs as the service account so files land with the right ownership; ruby
+  # skips files that are already present and sha256-verified, and resumes
+  # partial downloads.
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --user
+      - "{{ ruby_uid }}:{{ ruby_gid }}"
+      - -v
+      - "{{ ruby_models_dir }}:/models"
+      - "{{ ruby_image }}"
+      - pull
+      - "{{ item.item }}"
+  register: ruby_pull
+  changed_when: true
+  when:
+    - ruby_models | length > 0
+    - "'nothing downloaded' not in (item.stdout | default(''))"
+  loop: "{{ ruby_pull_dry_run.results }}"
+  loop_control:
+    label: "{{ item.item }}"

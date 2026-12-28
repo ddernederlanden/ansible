@@ -30,9 +30,11 @@ Clear, directive, short. No bloat:
 - File extensions: use `.yml`, not `.yaml`, where possible.
 - Compose templates: `roles/docker_compose/templates/<app>/docker-compose.yml.j2`,
   rendered as `docker-compose.yml` (the `.yml` rule applies to `src`/`dest` too).
-- Inventory: one production tree at `inventories/production/` (dynamic
-  `community.proxmox` plugin). `ansible.cfg` sets no default inventory;
-  runs pass `-i` explicitly.
+- Inventory: one production tree at `inventories/production/`, used as a
+  directory so `-i inventories/production/` loads every source in it: the
+  dynamic `community.proxmox` plugin (`proxmox.yml`) and the static
+  bare-metal inventory (`baremetal.yml`). `ansible.cfg` sets no default
+  inventory; runs pass `-i` explicitly.
 - Lint before committing: `yamllint .` and `ansible-lint` must pass clean
   (configs at the repo root). `noqa` comments in `ansible-lint`-checked
   files need a stated reason.

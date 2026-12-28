@@ -49,7 +49,7 @@ Notes:
 ## Usage
 
 ```
-ansible-playbook -i inventories/production/proxmox.yml playbooks/system_update.yml
+ansible-playbook -i inventories/production/ playbooks/system_update.yml
 ```
 
 `system_update_no_reboot_hosts` is a role default in

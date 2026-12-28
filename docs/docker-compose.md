@@ -66,8 +66,8 @@ Conventions for running Docker Compose workloads from this repo
 
 ## Adopting a compose app
 
-The standard for new and adopted stacks (onepassword-connect, frigate and
-immich follow it):
+The standard for new and adopted stacks (onepassword-connect, frigate,
+immich and ruby follow it):
 
 1. Mirror the live stack into `roles/docker_compose/templates/<app>/docker-compose.yml.j2`:
    keep services, mounts, healthchecks and resource limits as-is; drop
@@ -88,10 +88,15 @@ immich follow it):
    `playbooks/docker_compose.yml` scoped with `-l <host>`, verify the stack is
    healthy and the data intact, then clean up the old directory.
 
+Apps that also fetch model files (ruby) keep that step in a dedicated role
+(`roles/ruby`, `playbooks/ruby.yml`): the role downloads them idempotently
+into the models dir and the compose project only serves what is there, so run
+the model role before the compose project on a fresh host.
+
 ## Scheduling
 
-Semaphore templates run `playbooks/docker_compose.yml` against
-`inventories/production/proxmox.yml`. Variable names and playbook paths
+Semaphore templates run `playbooks/docker_compose.yml` against the inventory
+directory `inventories/production/`. Variable names and playbook paths
 changed here need matching template updates; Semaphore templates also carry
 the secret environment variables (`OP_CONNECT_CREDENTIALS_B64`,
 `OP_CONNECT_TOKEN`).

@@ -1,0 +1,7 @@
+---
+- name: Manage ruby-gfx906 model downloads
+  hosts: all
+  ignore_unreachable: true
+  become: true
+  roles:
+    - ruby
