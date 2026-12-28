@@ -1,4 +1,8 @@
 ---
+# Connect as the unprivileged ansible account (users role: Semaphore's key +
+# passwordless sudo) instead of root; that key is pinned to oss01.
+ansible_user: ansible
+
 # Service account that owns the model files and runs the ruby container.
 # login: false keeps it a service account (account present, no shell/SSH).
 users_accounts:
@@ -33,6 +37,10 @@ docker_compose_projects:
       MMPROJ: mmproj-Qwen4-35B-A3B-BF16.gguf
       G9_VISION_GPU: "1"
       CTX: "230000"
+    # Server Bearer auth; the key is fetched from 1Password Connect into .env.
+    onepassword_secrets:
+      - item: franky-ruby
+        field: API_KEY
     # The models dir is owned by the service account that runs the container.
     volumes:
       - path: "{{ ruby_models_dir }}"
