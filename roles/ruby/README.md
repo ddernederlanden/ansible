@@ -62,6 +62,12 @@ re-fetched rather than trusted.
 - Compose template: renders with the pinned defaults and passes
   `docker compose config`.
 
-The full live run (the role tasks plus the `docker_compose` deploy of the
-server as `ai-agent`) is still pending: franky became unreachable during the
-cutover, so the end-to-end result on the host is not yet verified.
+Live deployment confirmed on franky (2026-12-28): the stack comes up as
+`ai-agent` (uid/gid 2002) with the video/render GIDs, `g9-server` finds the
+gfx906 card over ROCm, loads Qwen4-35B-A3B (ctx 230000, vision projector, MTP
+head) and answers `/v1/models` on :8080.
+
+Gotcha this surfaced: Docker resolves `group_add` names against the image's
+group file, not the host's, and the ruby image has no `render` group, so the
+container failed to start on the name. The template passes host GIDs via the
+`ruby_group_add` hook (default `44`, `992`).
