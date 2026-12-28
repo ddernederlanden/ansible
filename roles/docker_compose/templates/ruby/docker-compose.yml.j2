@@ -12,13 +12,14 @@ services:
     image: "{{ ruby_image | default('ghcr.io/g0ldd1/ruby-gfx906:2.2.3') }}"
     restart: unless-stopped
     # ROCm reaches the GPU through these nodes; the video/render groups
-    # (resolved on the host) grant access to them.
+    # grant access to them.
     devices:
       - /dev/kfd:/dev/kfd
       - /dev/dri:/dev/dri
-    group_add:
-      - video
-      - render
+    # group_add takes GIDs, not names: Docker resolves names against the
+    # image's group file, which has video but no render. These are the host
+    # GIDs (render 992 on franky); override ruby_group_add if they differ.
+    group_add: {{ ruby_group_add | default(['44', '992']) }}
     security_opt:
       - seccomp=unconfined
     # Run as the ai-agent service account (uid/gid pinned in the inventory).
