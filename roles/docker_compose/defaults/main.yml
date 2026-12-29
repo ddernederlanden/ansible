@@ -32,9 +32,3 @@ docker_compose_projects_base: /opt/compose
 # Projects managed by this role; see README.md for the schema. Per-app
 # compose templates live in templates/<app>/.
 docker_compose_projects: []
-
-# Cutover mode (one-time adoption of a hand-managed stack): manage only the
-# handover projects, skip their bind-mount source dirs so the old data can be
-# moved into place, and stage everything without triggering the swap. Set by
-# playbooks/docker_compose_cutover.yml; see docs/docker-compose.md.
-docker_compose_handover_cutover: false
