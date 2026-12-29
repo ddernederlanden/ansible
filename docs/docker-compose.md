@@ -119,6 +119,8 @@ a host systemd oneshot (`docker-compose-<name>-update.service`)
 fire-and-forget as the very last action. The oneshot dumps the database,
 brings up the staged stack, waits for the gated service's healthcheck, then
 promotes (staged becomes live) or rolls back and writes `.last-failed`.
+The two most recent database dumps are kept in `backups/`; older ones are
+pruned.
 
 A rerun with no change is a no-op. A rerun whose config hashes like the last
 failure hard-errors until the template or secret changes (or `.last-failed`

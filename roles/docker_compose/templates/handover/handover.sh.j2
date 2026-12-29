@@ -15,6 +15,7 @@ PROJECT_NAME="{{ project['name'] }}"
 HEALTH_CONTAINER="{{ project['handover']['healthcheck_container'] }}"
 HEALTH_TIMEOUT="{{ project['handover']['healthcheck_timeout'] | default(120) }}"
 BACKUP_DIR="$PROJECT_DIR/backups"
+BACKUP_KEEP=2
 
 log() { echo "[handover:$PROJECT_NAME] $*"; }
 
@@ -24,13 +25,20 @@ desired_hash() { cat "$STAGED" "$ENV_FILE" | sha256sum | cut -d' ' -f1; }
 # 1. Back up the database (best effort; the swap proceeds either way).
 {% if project['handover']['db_dump'] | default('') %}
 mkdir -p "$BACKUP_DIR"
+# Dump via a temp file so a failed dump leaves no empty .sql behind.
+tmp_dump="$BACKUP_DIR/$PROJECT_NAME-dump.tmp"
+backup="$BACKUP_DIR/$PROJECT_NAME-$(date +%Y%m%d-%H%M%S).sql"
 if {{ project['handover']['db_dump'] }} \
-     > "$BACKUP_DIR/$PROJECT_NAME-$(date +%Y%m%d-%H%M%S).sql" \
-     2> "$BACKUP_DIR/last-dump.err"; then
+     > "$tmp_dump" 2> "$BACKUP_DIR/last-dump.err"; then
+  mv "$tmp_dump" "$backup"
   log "database backed up"
 else
+  rm -f "$tmp_dump"
   log "WARNING: database dump failed; see $BACKUP_DIR/last-dump.err"
 fi
+# Keep the newest BACKUP_KEEP dumps; prune older ones.
+ls -1t "$BACKUP_DIR"/"$PROJECT_NAME"-*.sql 2>/dev/null | tail -n +$((BACKUP_KEEP + 1)) | \
+  while IFS= read -r old; do rm -f -- "$old"; done
 {% endif %}
 
 # 2. Bring up the staged config.
