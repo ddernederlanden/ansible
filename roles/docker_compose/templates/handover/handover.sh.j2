@@ -1,0 +1,67 @@
+#!/bin/sh
+# {{ ansible_managed }}. Rendered by Ansible; do not edit.
+# Handover swap for {{ project['name'] }}: back up the database, bring up the
+# staged stack, wait for its healthcheck, then promote or roll back. Runs as a
+# host systemd oneshot, outside the container that triggered it.
+set -eu
+
+PROJECT_DIR="{{ docker_compose_project_dir }}"
+STAGED="{{ docker_compose_handover_staged }}"
+LIVE="{{ docker_compose_handover_live }}"
+ENV_FILE="{{ docker_compose_handover_env }}"
+LAST_FAILED="{{ docker_compose_handover_last_failed }}"
+APPLIED="{{ docker_compose_handover_applied }}"
+PROJECT_NAME="{{ project['name'] }}"
+HEALTH_CONTAINER="{{ project['handover']['healthcheck_container'] }}"
+HEALTH_TIMEOUT="{{ project['handover']['healthcheck_timeout'] | default(120) }}"
+BACKUP_DIR="$PROJECT_DIR/backups"
+
+log() { echo "[handover:$PROJECT_NAME] $*"; }
+
+# Same hash the playbook compares, so a promote records exactly what ran.
+desired_hash() { cat "$STAGED" "$ENV_FILE" | sha256sum | cut -d' ' -f1; }
+
+# 1. Back up the database (best effort; the swap proceeds either way).
+{% if project['handover']['db_dump'] | default('') %}
+mkdir -p "$BACKUP_DIR"
+if {{ project['handover']['db_dump'] }} \
+     > "$BACKUP_DIR/$PROJECT_NAME-$(date +%Y%m%d-%H%M%S).sql" \
+     2> "$BACKUP_DIR/last-dump.err"; then
+  log "database backed up"
+else
+  log "WARNING: database dump failed; see $BACKUP_DIR/last-dump.err"
+fi
+{% endif %}
+
+# 2. Bring up the staged config.
+docker compose --env-file "$ENV_FILE" -f "$STAGED" -p "$PROJECT_NAME" up -d
+
+# 3. Wait for the healthcheck. A container that goes unhealthy fails fast; one
+#    that exits is caught by the deadline.
+deadline=$(( $(date +%s) + HEALTH_TIMEOUT ))
+status=starting
+while [ "$(date +%s)" -lt "$deadline" ]; do
+  status=$(docker inspect --format \
+    '{% raw %}{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}{% endraw %}' \
+    "$HEALTH_CONTAINER" 2>/dev/null || echo missing)
+  case "$status" in
+    healthy) break ;;
+    unhealthy|missing) status=failed; break ;;
+  esac
+  sleep 5
+done
+
+if [ "$status" = "healthy" ]; then
+  # 4a. Promote: the staged config becomes the live one.
+  cp "$STAGED" "$LIVE"
+  desired_hash > "$APPLIED"
+  rm -f "$LAST_FAILED"
+  log "promoted the new config"
+  exit 0
+fi
+
+# 4b. Roll back: record the failure, then restore the previous config.
+desired_hash > "$LAST_FAILED"
+docker compose --env-file "$ENV_FILE" -f "$LIVE" -p "$PROJECT_NAME" up -d
+log "rolled back to the previous config"
+exit 1

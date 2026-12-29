@@ -23,6 +23,7 @@ Each entry in `docker_compose_projects`:
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
+| `handover` | no | - | Dict enabling the self-update handover: `{db_dump?, healthcheck_container, healthcheck_timeout?}`. Stages the config, gates on an unchanged or known-bad state, pulls, then swaps via a host systemd oneshot; the compose file must render to a staged name and the gated service needs a healthcheck. See `docs/docker-compose.md` |
 
 `compose_files[].src` resolves against this role's `templates/` directory;
 the `dest` values are relative to `project_dir`. Absolute paths work
@@ -57,6 +58,16 @@ Follow the standard in `docs/docker-compose.md` (mirror the live stack into
 `templates/<app>/`, hook images and ports, secrets via `onepassword_secrets:`,
 declare mount ownership, then cut over).
 
+## Self-updating projects (handover)
+
+A stack that updates itself through this playbook cannot recreate its own
+container from inside the play. Declare a `handover` block and render the
+compose file to a staged name (`docker-compose.yml.staged`); the role then
+stages, gates, pulls, and hands the swap to a host systemd oneshot triggered
+fire-and-forget as the last action. The oneshot dumps the database, waits for
+the gated service's healthcheck, then promotes or rolls back. Schema and
+behaviour live in `docs/docker-compose.md`.
+
 ## Tested (docker)
 
 2026-12-23: end-to-end in a privileged `debian:trixie` container (no
@@ -75,6 +86,11 @@ systemd, dockerd started manually; SSH from the controller):
 | 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
 | 10 | immich template render with hooks unset (pinned defaults, digest pins) and with overrides set (server/ML/postgres/valkey images + UI port); both renders pass `docker compose config` | Defaults and overrides render as expected |
 | 11 | ruby template render with hooks unset (pinned image 2.2.3, port 8080, uid 2002) and with overrides set (image, port, uid/gid, models dir); both renders pass `docker compose config` | Defaults and overrides render as expected |
+
+Handover logic (swap script and gating) was verified against a throwaway
+busybox stack: healthy promote, unhealthy rollback, no-change skip, known-bad
+hard-error, and a bad-tag pull failing before any handover. The unit install
+and oneshot trigger need root and are exercised at cutover.
 
 Docker-in-docker note: docker-ce 29's containerd/overlayfs snapshotter
 cannot nest inside the test container, so the test dockerd runs with

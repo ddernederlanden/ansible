@@ -1,0 +1,120 @@
+---
+# Handover flow for a project that updates itself. Stages the new config,
+# gates on known-bad / unchanged state, pulls images, then hands the actual
+# swap to a host systemd oneshot. The oneshot runs outside this play's
+# container, so recreating the stack cannot kill the play mid-flight (the
+# whole point when Semaphore updates its own stack). Requires the gated
+# service to define a healthcheck; the script waits for it before promoting.
+
+- name: Resolve the handover paths
+  ansible.builtin.set_fact:
+    docker_compose_handover_staged: >-
+      {{ docker_compose_project_dir ~ '/' ~ (project['compose_files'] | first)['dest'] }}
+    docker_compose_handover_env: "{{ docker_compose_project_dir }}/.env"
+    docker_compose_handover_last_failed: "{{ docker_compose_project_dir }}/.last-failed"
+    docker_compose_handover_applied: "{{ docker_compose_project_dir }}/.applied"
+    docker_compose_handover_script: "{{ docker_compose_project_dir }}/handover.sh"
+    docker_compose_handover_unit: "/etc/systemd/system/docker-compose-{{ project['name'] }}-update.service"
+
+- name: Resolve the live compose path
+  # The live file is the staged file minus the .staged suffix; the oneshot
+  # promotes staged over it only after a healthy start.
+  ansible.builtin.set_fact:
+    docker_compose_handover_live: "{{ docker_compose_handover_staged | regex_replace('\\.staged$', '') }}"
+
+- name: Compute the desired-state hash (staged compose + .env)
+  # One hash covers both a template change and a rotated secret, so either
+  # triggers an update and an identical rerun is a no-op.
+  ansible.builtin.shell:
+    cmd: set -o pipefail; cat {{ docker_compose_handover_staged }} {{ docker_compose_handover_env }} | sha256sum
+    executable: /bin/bash
+  register: docker_compose_handover_desired_raw
+  changed_when: false
+
+- name: Record the desired-state hash
+  ansible.builtin.set_fact:
+    docker_compose_handover_desired: "{{ docker_compose_handover_desired_raw.stdout.split()[0] }}"
+
+- name: Read the last-failed marker
+  ansible.builtin.command:
+    cmd: cat {{ docker_compose_handover_last_failed }}
+  register: docker_compose_handover_last_failed_raw
+  changed_when: false
+  failed_when: false
+
+- name: Read the applied marker
+  ansible.builtin.command:
+    cmd: cat {{ docker_compose_handover_applied }}
+  register: docker_compose_handover_applied_raw
+  changed_when: false
+  failed_when: false
+
+- name: Decide the handover action
+  ansible.builtin.set_fact:
+    docker_compose_handover_last_failed_hash: "{{ docker_compose_handover_last_failed_raw.stdout | trim }}"
+    docker_compose_handover_applied_hash: "{{ docker_compose_handover_applied_raw.stdout | trim }}"
+    docker_compose_handover_action: >-
+      {{ 'failed-config'
+         if (docker_compose_handover_last_failed_raw.stdout | trim != ''
+             and docker_compose_handover_last_failed_raw.stdout | trim == docker_compose_handover_desired)
+         else ('no-change'
+               if (docker_compose_handover_applied_raw.stdout | trim != ''
+                   and docker_compose_handover_applied_raw.stdout | trim == docker_compose_handover_desired)
+               else 'update') }}
+
+- name: Refuse to re-apply a known-failed config
+  ansible.builtin.fail:
+    msg: >-
+      The staged config hashes identical to the last failed one. Fix the
+      template (or the secret) or remove {{ docker_compose_handover_last_failed }} to retry.
+  when: docker_compose_handover_action == 'failed-config'
+
+- name: Validate the staged compose file
+  # config resolves .env and checks the schema; output (which carries secrets)
+  # is discarded, only the exit code matters.
+  ansible.builtin.shell:
+    cmd: >-
+      docker compose --env-file {{ docker_compose_handover_env }}
+      -f {{ docker_compose_handover_staged }} config > /dev/null
+  register: docker_compose_handover_validate
+  changed_when: false
+  no_log: true
+  when: docker_compose_handover_action == 'update'
+
+- name: Pull the images for the staged config
+  # Pulled before the handover so a bad tag fails here, not mid-swap.
+  ansible.builtin.command:
+    cmd: >-
+      docker compose --env-file {{ docker_compose_handover_env }}
+      -f {{ docker_compose_handover_staged }} pull
+  changed_when: true
+  when: docker_compose_handover_action == 'update'
+
+- name: Install the handover swap script
+  ansible.builtin.template:
+    src: handover/handover.sh.j2
+    dest: "{{ docker_compose_handover_script }}"
+    mode: "0700"
+  when: docker_compose_handover_action == 'update'
+
+- name: Install the handover systemd unit
+  ansible.builtin.template:
+    src: handover/update.service.j2
+    dest: "{{ docker_compose_handover_unit }}"
+    mode: "0644"
+  when: docker_compose_handover_action == 'update'
+
+- name: Reload systemd so the unit is recognised
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: docker_compose_handover_action == 'update'
+
+- name: Trigger the handover oneshot (fire-and-forget)  # noqa: command-instead-of-module (the systemd module cannot pass --no-block)
+  # Last action: --no-block returns at once, so the play ends before the
+  # stack is recreated and its own container cannot take the play with it.
+  ansible.builtin.command:
+    cmd: >-
+      systemctl start docker-compose-{{ project['name'] }}-update.service
+      --no-block
+  changed_when: true
+  when: docker_compose_handover_action == 'update'
