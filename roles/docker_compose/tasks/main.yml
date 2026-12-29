@@ -18,11 +18,18 @@
          | selectattr('onepassword_secrets', 'defined')
          | map(attribute='onepassword_secrets') | flatten }}
 
+- name: Record whether the host is reachable
+  # An offline host gathers no facts; skip its host-side work below so one
+  # powered-off host does not fail the run (the play sets ignore_unreachable).
+  ansible.builtin.set_fact:
+    docker_compose_host_reachable: "{{ ansible_facts | length > 0 }}"
+
 # Docker's official Debian install steps, in order.
 - name: Install Docker from the official repository
   when:
     - docker_compose_install_docker | bool
     - docker_compose_projects | length > 0
+    - docker_compose_host_reachable
   block:
     # dpkg-query prints empty lines for uninstalled packages; keep the
     # 'install ok installed' entries only.
@@ -123,3 +130,4 @@
       {{ project['project_dir']
          if (project['project_dir'] | default('') is match('^/'))
          else docker_compose_projects_base ~ '/' ~ (project['project_dir'] | default(project['name'], true)) }}
+  when: docker_compose_host_reachable
