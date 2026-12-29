@@ -1,0 +1,15 @@
+# {{ ansible_managed }}. Rendered by Ansible; do not edit.
+[Unit]
+Description=Docker compose handover update for {{ project['name'] }}
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart={{ docker_compose_handover_script }}
+
+[Install]
+WantedBy=multi-user.target

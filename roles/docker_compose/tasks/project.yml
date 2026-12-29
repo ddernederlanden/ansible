@@ -92,3 +92,10 @@
     pull: "{{ project['pull'] | default('missing') }}"
     recreate: "{{ project['recreate'] | default('auto') }}"
     remove_orphans: "{{ project['remove_orphans'] | default(false) }}"
+  # Handover projects swap through the host oneshot instead, so recreating the
+  # stack here cannot take down the container running this play.
+  when: project['handover'] is not defined
+
+- name: Run the handover flow for a self-updating project
+  ansible.builtin.include_tasks: handover.yml
+  when: project['handover'] is defined

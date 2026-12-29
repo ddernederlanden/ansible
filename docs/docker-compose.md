@@ -95,6 +95,36 @@ Apps that also fetch model files (ruby) keep that step in a dedicated role
 into the models dir and the compose project only serves what is there, so run
 the model role before the compose project on a fresh host.
 
+## Self-updating stacks (handover)
+
+A stack that updates itself through this playbook cannot recreate its own
+container from inside the play: the recreation would kill the container
+running the play. Such projects declare a `handover` block and render their
+compose file to a staged name:
+
+```yaml
+- name: semaphore
+  compose_files:
+    - src: semaphore/docker-compose.yml.j2
+      dest: docker-compose.yml.staged
+  handover:
+    db_dump: "docker exec semaphore-db pg_dump -U semaphore semaphore"
+    healthcheck_container: semaphore
+    healthcheck_timeout: 120
+```
+
+The role stages the new config, gates on an unchanged or known-bad state (a
+sha256 over the staged compose plus `.env`), pulls the images, then triggers
+a host systemd oneshot (`docker-compose-<name>-update.service`)
+fire-and-forget as the very last action. The oneshot dumps the database,
+brings up the staged stack, waits for the gated service's healthcheck, then
+promotes (staged becomes live) or rolls back and writes `.last-failed`.
+
+A rerun with no change is a no-op. A rerun whose config hashes like the last
+failure hard-errors until the template or secret changes (or `.last-failed`
+is removed). The gated service must define a healthcheck; the unit install and
+trigger need root, so the full swap is exercised at cutover.
+
 ## Scheduling
 
 Semaphore templates run `playbooks/docker_compose.yml` against the inventory
