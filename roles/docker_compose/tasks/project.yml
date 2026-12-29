@@ -24,6 +24,17 @@
     mode: "{{ item['mode'] | default('0755') if item is mapping else '0755' }}"
   loop: "{{ project['volumes'] | default([]) }}"
 
+- name: Ensure the compose file parent directories exist
+  # The template module does not create parent directories; nested dest
+  # values (e.g. provisioning/datasources/single.yml) need their dirs first.
+  ansible.builtin.file:
+    path: "{{ docker_compose_project_dir }}/{{ item['dest'] | dirname }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ project['compose_files'] | default([]) }}"
+  loop_control:
+    label: "{{ item['dest'] }}"
+
 - name: Render the compose files
   # Relative src resolves against this role's templates/ directory.
   ansible.builtin.template:
