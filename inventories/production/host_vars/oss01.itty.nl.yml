@@ -137,6 +137,17 @@ docker_compose_projects:
       - item: oss01-logstack
         field: GRAFANA_ADMIN_PASSWORD
     volumes:
-      - "{{ docker_compose_projects_base }}/logstack/grafana"
-      - "{{ docker_compose_projects_base }}/logstack/victoria-logs"
-      - "{{ docker_compose_projects_base }}/logstack/vmdata"
+      # Pin the ownership so the role enforces it, not preserves it:
+      # grafana uid/gid 472, victoria-logs root, vmdata uid/gid 1000.
+      - path: "{{ docker_compose_projects_base }}/logstack/grafana"
+        owner: "472"
+        group: "472"
+        mode: "0755"
+      - path: "{{ docker_compose_projects_base }}/logstack/victoria-logs"
+        owner: root
+        group: root
+        mode: "0755"
+      - path: "{{ docker_compose_projects_base }}/logstack/vmdata"
+        owner: "1000"
+        group: "1000"
+        mode: "0755"
