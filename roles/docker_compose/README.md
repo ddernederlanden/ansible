@@ -68,6 +68,14 @@ fire-and-forget as the last action. The oneshot dumps the database, waits for
 the gated service's healthcheck, then promotes or rolls back. Schema and
 behaviour live in `docs/docker-compose.md`.
 
+To adopt such a stack, run `playbooks/docker_compose_cutover.yml` instead of
+the normal playbook. It sets `docker_compose_handover_cutover: true`, which
+scopes the run to handover projects, stages the config, pulls the images and
+installs the swap unit, but does not start the stack and does not create the
+bind-mount source dirs (so the old data moves in cleanly). The operator then
+starts the oneshot by hand; the full cutover steps are in
+`docs/docker-compose.md`.
+
 ## Tested (docker)
 
 2026-12-23: end-to-end in a privileged `debian:trixie` container (no

@@ -18,6 +18,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   | Playbook | Role | What it does |
   | --- | --- | --- |
   | `docker_compose.yml` | `docker_compose` | Manage Docker Compose projects declared in `docker_compose_projects` |
+  | `docker_compose_cutover.yml` | `docker_compose` | One-time prepare-only cutover of a handover project: stage, pull, install the swap unit; does not start or create bind-mount sources |
   | `ruby.yml` | `ruby` | Download ruby-gfx906 model files with the image's `ruby pull` (idempotent) |
   | `vector.yml` | `vector` | Install/configure Vector log shipping to VictoriaLogs |
   | `system_update.yml` | `system_update` | apt/dnf upgrades + conditional reboot |
@@ -49,6 +50,8 @@ ansible-galaxy collection install -r requirements.yml
 # the dynamic Proxmox source (proxmox.yml) and the static bare-metal source
 # (baremetal.yml):
 ansible-playbook -i inventories/production/ playbooks/docker_compose.yml
+# one-time cutover of a handover project onto one host (see docs/docker-compose.md):
+ansible-playbook -i inventories/production/ playbooks/docker_compose_cutover.yml -l <host>
 ansible-playbook -i inventories/production/ playbooks/vector.yml
 ansible-playbook -i inventories/production/ playbooks/system_update.yml
 ansible-playbook -i inventories/production/ playbooks/unsloth.yml
