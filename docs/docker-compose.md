@@ -67,7 +67,7 @@ Conventions for running Docker Compose workloads from this repo
 ## Adopting a compose app
 
 The standard for new and adopted stacks (onepassword-connect, frigate,
-immich and ruby follow it):
+immich, logstack and ruby follow it):
 
 1. Mirror the live stack into `roles/docker_compose/templates/<app>/docker-compose.yml.j2`:
    keep services, mounts, healthchecks and resource limits as-is; drop

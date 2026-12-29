@@ -114,3 +114,29 @@ docker_compose_projects:
       db_dump: "docker exec semaphore-db sh -c 'pg_dump -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'"
       healthcheck_container: semaphore
       healthcheck_timeout: 120
+
+  # Log stack (Grafana, VictoriaLogs, VictoriaMetrics, vmauth), adopted from
+  # the hand-managed /root/logstack stack. The data moved from /log-data to
+  # under the project dir; the Grafana admin password comes from 1Password.
+  - name: logstack
+    compose_files:
+      - src: logstack/docker-compose.yml.j2
+        dest: docker-compose.yml
+      # Nested dest paths: the role creates the parent dirs before rendering.
+      - src: logstack/provisioning/datasources/single.yml.j2
+        dest: provisioning/datasources/single.yml
+      - src: logstack/provisioning/datasources/prometheus.yml.j2
+        dest: provisioning/datasources/prometheus.yml
+      - src: logstack/provisioning/vmauth/auth.yml.j2
+        dest: provisioning/vmauth/auth.yml
+    env:
+      GRAFANA_DATA_LOCATION: ./grafana
+      VICTORIALOGS_DATA_LOCATION: ./victoria-logs
+      VICTORIAMETRICS_DATA_LOCATION: ./vmdata
+    onepassword_secrets:
+      - item: oss01-logstack
+        field: GRAFANA_ADMIN_PASSWORD
+    volumes:
+      - "{{ docker_compose_projects_base }}/logstack/grafana"
+      - "{{ docker_compose_projects_base }}/logstack/victoria-logs"
+      - "{{ docker_compose_projects_base }}/logstack/vmdata"

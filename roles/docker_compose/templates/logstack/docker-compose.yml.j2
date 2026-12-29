@@ -1,0 +1,69 @@
+# {{ ansible_managed }}.
+# Do not edit directly. Adopted from the hand-managed /root/logstack stack and
+# skinned down from the upstream VictoriaLogs docker compose
+# (https://github.com/VictoriaMetrics/VictoriaLogs/tree/master/deployment/docker/victorialogs);
+# adopt upstream changes by updating this template. Image tags and published
+# ports are override hooks (pinned defaults); the data locations and the
+# Grafana admin password come from .env.
+name: logstack
+
+services:
+  # Grafana instance configured with VictoriaLogs as the datasource
+  grafana:
+    # renovate: datasource=docker depName=grafana/grafana
+    image: "{{ logstack_grafana_image | default('grafana/grafana:13.0.1-security-01') }}"
+    depends_on:
+      - victoriametrics
+      - victorialogs
+    ports:
+      - "{{ logstack_grafana_port | default(3000) }}:3000"
+    volumes:
+      - ${GRAFANA_DATA_LOCATION}:/var/lib/grafana
+      - ./provisioning/datasources/single.yml:/etc/grafana/provisioning/datasources/single.yml
+    environment:
+      - "GF_INSTALL_PLUGINS=victoriametrics-logs-datasource"
+      - "GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}"
+    restart: always
+
+  victorialogs:
+    # renovate: datasource=docker depName=victoriametrics/victoria-logs
+    image: "{{ logstack_victorialogs_image | default('victoriametrics/victoria-logs:v1.50.0') }}"
+    ports:
+      - "{{ logstack_victorialogs_port | default(9428) }}:9428"
+    command:
+      - "--storageDataPath=/vlogs"
+      - "--retentionPeriod=90d" # keep logs 90 days
+    volumes:
+      - ${VICTORIALOGS_DATA_LOCATION}:/vlogs
+    restart: always
+
+  # VictoriaMetrics: a single process responsible for scraping, storing metrics
+  # and serving read requests.
+  victoriametrics:
+    # renovate: datasource=docker depName=victoriametrics/victoria-metrics
+    image: "{{ logstack_victoriametrics_image | default('victoriametrics/victoria-metrics:v1.143.0') }}"
+    ports:
+      - "{{ logstack_victoriametrics_port | default(8428) }}:8428"
+    volumes:
+      - ${VICTORIAMETRICS_DATA_LOCATION}:/storage
+      - ./provisioning/datasources/prometheus.yml:/etc/prometheus/prometheus.yml
+    command:
+      - "--storageDataPath=/storage"
+      - "--promscrape.config=/etc/prometheus/prometheus.yml"
+      - "--retentionPeriod=90d" # keep metrics 90 days
+    restart: always
+
+  # vmauth routes requests between VictoriaMetrics and VictoriaLogs
+  vmauth:
+    # renovate: datasource=docker depName=victoriametrics/vmauth
+    image: "{{ logstack_vmauth_image | default('victoriametrics/vmauth:v1.143.0') }}"
+    depends_on:
+      - victoriametrics
+      - victorialogs
+    volumes:
+      - ./provisioning/vmauth/auth.yml:/etc/auth.yml
+    command:
+      - "--auth.config=/etc/auth.yml"
+    ports:
+      - "{{ logstack_vmauth_port | default(8427) }}:8427"
+    restart: always
