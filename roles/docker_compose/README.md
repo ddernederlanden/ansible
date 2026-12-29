@@ -15,7 +15,7 @@ Each entry in `docker_compose_projects`:
 | `name` | yes | - | Unique project name; also the compose project name |
 | `state` | no | `present` | `present`, `absent`, `stopped`, `restarted` |
 | `project_dir` | no | `<name>` | Project directory; relative values resolve under `docker_compose_projects_base`, absolute paths are used as-is (escape hatch for data that cannot be moved) |
-| `compose_files` | no | `[]` | List of `{src, dest}`: compose files rendered as Jinja2 templates into `project_dir` |
+| `compose_files` | no | `[]` | List of `{src, dest}`: compose files rendered as Jinja2 templates into `project_dir`; parent directories for nested `dest` values are created |
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
 | `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller by the shared `onepassword_secrets` library role under `no_log`, empty values fail the run |

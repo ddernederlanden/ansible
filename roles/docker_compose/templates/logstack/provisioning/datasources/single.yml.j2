@@ -1,0 +1,15 @@
+# {{ ansible_managed }}.
+apiVersion: 1
+
+datasources:
+  - name: VictoriaLogs
+    type: victoriametrics-logs-datasource
+    access: proxy
+    url: http://vmauth:8427/
+    isDefault: true
+
+  - name: VictoriaMetrics
+    type: prometheus
+    access: proxy
+    url: http://vmauth:8427/
+    isDefault: false

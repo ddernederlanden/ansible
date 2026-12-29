@@ -1,0 +1,17 @@
+# {{ ansible_managed }}.
+# Route requests between VictoriaMetrics and VictoriaLogs
+unauthorized_user:
+  url_map:
+    # 1. Metrics (read & write)
+    - src_paths:
+        - "/api/v1/write"      # For metrics input
+        - "/api/v1/query.*"    # For Grafana metrics
+        - "/api/v1/label.*"    # For Grafana metadata
+        - "/api/v1/series.*"   # For Grafana metadata
+      url_prefix: http://victoriametrics:8428
+
+    # 2. Logs (read & write)
+    - src_paths:
+        - "/insert/.*"         # For logs input (Vector)
+        - "/select/.*"         # For Grafana logs
+      url_prefix: http://victorialogs:9428
