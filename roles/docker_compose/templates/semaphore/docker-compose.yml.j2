@@ -10,7 +10,7 @@ name: semaphore
 services:
   postgres:
     # renovate: datasource=docker depName=postgres
-    image: "{{ semaphore_postgres_image | default('postgres:16') }}"
+    image: "{{ semaphore_postgres_image | default('postgres:19') }}"
     container_name: semaphore-db
     restart: unless-stopped
     environment:
