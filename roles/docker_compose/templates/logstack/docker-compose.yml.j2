@@ -27,7 +27,7 @@ services:
 
   victorialogs:
     # renovate: datasource=docker depName=victoriametrics/victoria-logs
-    image: "{{ logstack_victorialogs_image | default('victoriametrics/victoria-logs:v1.50.0') }}"
+    image: "{{ logstack_victorialogs_image | default('victoriametrics/victoria-logs:v1.57.0') }}"
     ports:
       - "{{ logstack_victorialogs_port | default(9428) }}:9428"
     command:
