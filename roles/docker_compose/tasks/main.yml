@@ -114,12 +114,7 @@
 
 - name: Manage the declared compose projects
   ansible.builtin.include_tasks: project.yml
-  # Cutover mode adopts one handover project at a time; the others are already
-  # managed, and touching them could trip their secret-file asserts.
-  loop: >-
-    {{ docker_compose_projects
-       if not (docker_compose_handover_cutover | bool)
-       else docker_compose_projects | selectattr('handover', 'defined') | list }}
+  loop: "{{ docker_compose_projects }}"
   loop_control:
     loop_var: project
     label: "{{ project['name'] }}"

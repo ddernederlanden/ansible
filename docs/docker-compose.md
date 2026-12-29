@@ -85,8 +85,8 @@ immich and ruby follow it):
 4. Declare host directories under `volumes:` with the ownership the container
    expects (dict form for non-root container users). fstab-guaranteed NFS
    mounts stay host-level; do not list or re-permission them.
-5. Cutover: create the 1Password item, bring the old stack down, move its data
-   into the project dir (under `docker_compose_projects_base`), run
+5. Create the 1Password item, bring the old stack down, move its data into
+   the project dir (under `docker_compose_projects_base`), run
    `playbooks/docker_compose.yml` scoped with `-l <host>`, verify the stack is
    healthy and the data intact, then clean up the old directory.
 
@@ -125,30 +125,7 @@ pruned.
 A rerun with no change is a no-op. A rerun whose config hashes like the last
 failure hard-errors until the template or secret changes (or `.last-failed`
 is removed). The gated service must define a healthcheck; the unit install and
-trigger need root, so the full swap is exercised at cutover.
-
-### Cutover (one-time adoption)
-
-A handover stack cannot be adopted by running `playbooks/docker_compose.yml`
-against it: the play recreates the stack from inside the container that is
-being replaced. `playbooks/docker_compose_cutover.yml` prepares instead of
-starting. It stages the compose file and `.env`, pulls the images and installs
-the swap unit, but leaves the bind-mount source dirs alone so the old data can
-move in. Finish by hand:
-
-1. Pause the stack's schedule so no run triggers the swap mid-cutover, and take
-   a manual database backup while the old stack is still up.
-2. Run the prepare playbook from a controller with the secret environment
-   (`OP_CONNECT_TOKEN`, Connect reachable), scoped to the host:
-   `ansible-playbook -i inventories/production/ playbooks/docker_compose_cutover.yml -l <host>`.
-3. On the host, stop the old stack (`docker compose down` in its directory) and
-   move its data, plus any ssh_keys and playbooks, into the project dir under
-   `docker_compose_projects_base`.
-4. Start the swap: `systemctl start docker-compose-<name>-update.service`. Its
-   own dump warns because the old container is already gone; the step 1 backup
-   is the safety net. It brings up the staged stack, waits for the healthcheck,
-   then promotes.
-5. Verify health and data, remove the old directory, unpause the schedule.
+trigger need root, so the full swap is exercised on a real self-update.
 
 ## Scheduling
 

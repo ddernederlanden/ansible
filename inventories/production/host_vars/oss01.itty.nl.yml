@@ -30,8 +30,8 @@ docker_compose_projects:
         mode: "0700"
 
   # Ansible Semaphore UI, adopted from the hand-managed /root/semaphore stack.
-  # Data is appified under the project dir; the one-time cutover moves the old
-  # data there (postgres stopped first). Updates run through the handover
+  # Data is appified under the project dir; the old data was moved there during
+  # adoption (postgres stopped first). Updates run through the handover
   # oneshot so recreating the stack cannot kill the playbook's own container.
   - name: semaphore
     compose_files:

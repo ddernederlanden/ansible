@@ -56,7 +56,7 @@ docker_compose_projects:
 
 Follow the standard in `docs/docker-compose.md` (mirror the live stack into
 `templates/<app>/`, hook images and ports, secrets via `onepassword_secrets:`,
-declare mount ownership, then cut over).
+declare mount ownership, then switch over).
 
 ## Self-updating projects (handover)
 
@@ -67,14 +67,6 @@ stages, gates, pulls, and hands the swap to a host systemd oneshot triggered
 fire-and-forget as the last action. The oneshot dumps the database, waits for
 the gated service's healthcheck, then promotes or rolls back. Schema and
 behaviour live in `docs/docker-compose.md`.
-
-To adopt such a stack, run `playbooks/docker_compose_cutover.yml` instead of
-the normal playbook. It sets `docker_compose_handover_cutover: true`, which
-scopes the run to handover projects, stages the config, pulls the images and
-installs the swap unit, but does not start the stack and does not create the
-bind-mount source dirs (so the old data moves in cleanly). The operator then
-starts the oneshot by hand; the full cutover steps are in
-`docs/docker-compose.md`.
 
 ## Tested (docker)
 
@@ -98,7 +90,7 @@ systemd, dockerd started manually; SSH from the controller):
 Handover logic (swap script and gating) was verified against a throwaway
 busybox stack: healthy promote, unhealthy rollback, no-change skip, known-bad
 hard-error, and a bad-tag pull failing before any handover. The unit install
-and oneshot trigger need root and are exercised at cutover.
+and oneshot trigger need root and are exercised on a real self-update.
 
 Docker-in-docker note: docker-ce 29's containerd/overlayfs snapshotter
 cannot nest inside the test container, so the test dockerd runs with
