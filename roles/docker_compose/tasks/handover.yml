@@ -112,9 +112,13 @@
 - name: Trigger the handover oneshot (fire-and-forget)  # noqa: command-instead-of-module (the systemd module cannot pass --no-block)
   # Last action: --no-block returns at once, so the play ends before the
   # stack is recreated and its own container cannot take the play with it.
+  # Cutover mode skips it: the operator triggers the swap by hand once the
+  # old stack is stopped and its data moved into place.
   ansible.builtin.command:
     cmd: >-
       systemctl start docker-compose-{{ project['name'] }}-update.service
       --no-block
   changed_when: true
-  when: docker_compose_handover_action == 'update'
+  when:
+    - docker_compose_handover_action == 'update'
+    - not (docker_compose_handover_cutover | bool)
