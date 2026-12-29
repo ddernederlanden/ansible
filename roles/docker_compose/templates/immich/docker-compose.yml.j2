@@ -11,7 +11,7 @@ services:
   immich-server:
     container_name: immich_server
     # renovate: datasource=docker depName=ghcr.io/immich-app/immich-server
-    image: "{{ immich_server_image | default('ghcr.io/immich-app/immich-server:v3.4.3') }}"
+    image: "{{ immich_server_image | default('ghcr.io/immich-app/immich-server:v4.0.1') }}"
     # extends:
     #   file: hwaccel.transcoding.yml
     #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
@@ -34,7 +34,7 @@ services:
     # For hardware acceleration, add one of -[armnn, cuda, rocm, openvino, rknn] to the image tag.
     # Example tag: ${IMMICH_VERSION:-release}-cuda
     # renovate: datasource=docker depName=ghcr.io/immich-app/immich-machine-learning
-    image: "{{ immich_machine_learning_image | default('ghcr.io/immich-app/immich-machine-learning:v3.4.3') }}"
+    image: "{{ immich_machine_learning_image | default('ghcr.io/immich-app/immich-machine-learning:v4.0.1') }}"
     # extends: # uncomment this section for hardware acceleration - see https://immich.app/docs/features/ml-hardware-acceleration
     #   file: hwaccel.ml.yml
     #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
