@@ -28,3 +28,89 @@ docker_compose_projects:
         owner: "999"
         group: "999"
         mode: "0700"
+
+  # Ansible Semaphore UI, adopted from the hand-managed /root/semaphore stack.
+  # Data is appified under the project dir; the one-time cutover moves the old
+  # data there (postgres stopped first). Updates run through the handover
+  # oneshot so recreating the stack cannot kill the playbook's own container.
+  - name: semaphore
+    compose_files:
+      # Handover projects render to a staged file; the oneshot promotes it to
+      # docker-compose.yml only after the new stack passes its healthcheck.
+      - src: semaphore/docker-compose.yml.j2
+        dest: docker-compose.yml.staged
+    onepassword_secrets:
+      # Several fields feed two env vars each (one value, two service
+      # consumers); the library role fetches the field per declaration.
+      - item: oss01-semaphore
+        field: SEMAPHORE_DB_PASS
+        env: SEMAPHORE_DB_PASS
+      - item: oss01-semaphore
+        field: SEMAPHORE_DB_PASS
+        env: POSTGRES_PASSWORD
+      - item: oss01-semaphore
+        field: SEMAPHORE_DB_USER
+        env: SEMAPHORE_DB_USER
+      - item: oss01-semaphore
+        field: SEMAPHORE_DB_USER
+        env: POSTGRES_USER
+      - item: oss01-semaphore
+        field: SEMAPHORE_ADMIN_PASSWORD
+      - item: oss01-semaphore
+        field: SEMAPHORE_ADMIN
+      - item: oss01-semaphore
+        field: SEMAPHORE_ADMIN_NAME
+      - item: oss01-semaphore
+        field: SEMAPHORE_ADMIN_EMAIL
+      - item: oss01-semaphore
+        field: SEMAPHORE_COOKIE_HASH
+      - item: oss01-semaphore
+        field: SEMAPHORE_COOKIE_ENCRYPTION
+      - item: oss01-semaphore
+        field: SEMAPHORE_ACCESS_KEY_ENCRYPTION
+      - item: oss01-semaphore
+        field: SEMAPHORE_EMAIL_PASSWORD
+      - item: oss01-semaphore
+        field: SEMAPHORE_EMAIL_USERNAME
+        env: SEMAPHORE_EMAIL_USERNAME
+      - item: oss01-semaphore
+        field: SEMAPHORE_EMAIL_USERNAME
+        env: SEMAPHORE_EMAIL_SENDER
+      - item: oss01-semaphore
+        field: SEMAPHORE_TELEGRAM_TOKEN
+      - item: oss01-semaphore
+        field: SEMAPHORE_TELEGRAM_CHAT
+    volumes:
+      # postgres runs as uid/gid 999 in the image; 0700 is what it wants for
+      # the data dir. Numeric ids: the host may render 999 under another name.
+      - path: "{{ docker_compose_projects_base }}/semaphore/data/postgres"
+        owner: "999"
+        group: "999"
+        mode: "0700"
+      # The semaphore container runs as uid 1001 (gid 0); it writes config
+      # and task logs here.
+      - path: "{{ docker_compose_projects_base }}/semaphore/data/semaphore-config"
+        owner: "1001"
+        group: "0"
+        mode: "0775"
+      - path: "{{ docker_compose_projects_base }}/semaphore/data/semaphore-tmp"
+        owner: "1001"
+        group: "0"
+        mode: "0775"
+      # Read-only mounts; the container user (1001) only reads these.
+      - path: "{{ docker_compose_projects_base }}/semaphore/ssh_keys"
+        owner: root
+        group: root
+        mode: "0755"
+      - path: "{{ docker_compose_projects_base }}/semaphore/playbooks"
+        owner: root
+        group: root
+        mode: "0755"
+    # Self-update safety: the host oneshot dumps the DB, brings up the staged
+    # stack, waits for the healthcheck, then promotes or rolls back. The dump
+    # reads the container's own POSTGRES_USER/POSTGRES_DB so it cannot drift
+    # from the credentials in 1Password.
+    handover:
+      db_dump: "docker exec semaphore-db sh -c 'pg_dump -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"'"
+      healthcheck_container: semaphore
+      healthcheck_timeout: 120

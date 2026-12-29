@@ -1,0 +1,95 @@
+# {{ ansible_managed }}. Do not edit directly. Adopted from the hand-managed
+# /root/semaphore stack and mirrored from upstream's batteries-included layout
+# (https://docs.ansible-semaphore.com/administration-guide/installation). Image
+# tags and the UI port are override hooks (pinned defaults); secrets and their
+# credential companions come from .env (1Password Connect), so nothing sensitive
+# is ever committed. The semaphore service gains a healthcheck (absent upstream)
+# so the handover swap can gate on it before promoting a new version.
+name: semaphore
+
+services:
+  postgres:
+    # renovate: datasource=docker depName=postgres
+    image: "{{ semaphore_postgres_image | default('postgres:16') }}"
+    container_name: semaphore-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: semaphore
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  semaphore:
+    # renovate: datasource=docker depName=semaphoreui/semaphore
+    image: "{{ semaphore_image | default('semaphoreui/semaphore:v2.20.23') }}"
+    container_name: semaphore
+    restart: unless-stopped
+    ports:
+      - "{{ semaphore_ui_port | default(3001) }}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SEMAPHORE_DB_DIALECT: postgres
+      SEMAPHORE_DB_HOST: postgres
+      SEMAPHORE_DB_PORT: '5432'
+      SEMAPHORE_DB_USER: ${SEMAPHORE_DB_USER}
+      SEMAPHORE_DB_PASS: ${SEMAPHORE_DB_PASS}
+      SEMAPHORE_DB: semaphore
+
+      # Bootstrap admin account (only used on first run)
+      SEMAPHORE_ADMIN: ${SEMAPHORE_ADMIN}
+      SEMAPHORE_ADMIN_PASSWORD: ${SEMAPHORE_ADMIN_PASSWORD}
+      SEMAPHORE_ADMIN_NAME: ${SEMAPHORE_ADMIN_NAME}
+      SEMAPHORE_ADMIN_EMAIL: ${SEMAPHORE_ADMIN_EMAIL}
+
+      # Cookie/session encryption
+      SEMAPHORE_COOKIE_HASH: ${SEMAPHORE_COOKIE_HASH}
+      SEMAPHORE_COOKIE_ENCRYPTION: ${SEMAPHORE_COOKIE_ENCRYPTION}
+      SEMAPHORE_ACCESS_KEY_ENCRYPTION: ${SEMAPHORE_ACCESS_KEY_ENCRYPTION}
+
+      # Quality-of-life
+      SEMAPHORE_LDAP_ENABLE: "no"
+      SEMAPHORE_RUNNER_REGISTRATION_TOKEN: ""
+      TZ: ${TZ:-Europe/Amsterdam}
+
+      # Playbook working dir
+      SEMAPHORE_PLAYBOOK_PATH: /tmp/semaphore/
+
+      # Email / SMTP (Gmail app password; see 1Password for the account)
+      SEMAPHORE_EMAIL_ALERT: 'True'
+      SEMAPHORE_EMAIL_SENDER: ${SEMAPHORE_EMAIL_SENDER}
+      SEMAPHORE_EMAIL_HOST: smtp.gmail.com
+      SEMAPHORE_EMAIL_PORT: '587'
+      SEMAPHORE_EMAIL_USERNAME: ${SEMAPHORE_EMAIL_USERNAME}
+      SEMAPHORE_EMAIL_PASSWORD: ${SEMAPHORE_EMAIL_PASSWORD}
+      SEMAPHORE_EMAIL_SECURE: 'True'
+
+      # Telegram alerts
+      SEMAPHORE_TELEGRAM_ALERT: 'True'
+      SEMAPHORE_TELEGRAM_TOKEN: ${SEMAPHORE_TELEGRAM_TOKEN}
+      SEMAPHORE_TELEGRAM_CHAT: ${SEMAPHORE_TELEGRAM_CHAT}
+
+    volumes:
+      # Persist config.json, task logs, generated inventories etc.
+      - ./data/semaphore-config:/etc/semaphore
+      - ./data/semaphore-tmp:/tmp/semaphore
+      # SSH keys / vault password files, mounted read-only
+      - ./ssh_keys:/home/semaphore/.ssh:ro
+      # Bind-mounted playbook repos (instead of git-cloning via the UI)
+      - ./playbooks:/tmp/semaphore/playbooks:ro
+
+    # Added for the handover health gate; upstream has none. The image ships
+    # wget with --spider, so no extra tooling is needed.
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
