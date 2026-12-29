@@ -11,7 +11,7 @@ services:
   # Grafana instance configured with VictoriaLogs as the datasource
   grafana:
     # renovate: datasource=docker depName=grafana/grafana
-    image: "{{ logstack_grafana_image | default('grafana/grafana:13.0.1-security-01') }}"
+    image: "{{ logstack_grafana_image | default('grafana/grafana:13.4.1') }}"
     depends_on:
       - victoriametrics
       - victorialogs
