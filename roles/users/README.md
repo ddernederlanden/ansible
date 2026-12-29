@@ -14,7 +14,8 @@ ansible-playbook -i inventories/production/ playbooks/users.yml
 
 - `users_accounts_base` (`group_vars/all.yml`): base list for every host.
 - `users_accounts` (`group_vars/<group>.yml`, `host_vars/<host>.yml`):
-  adds or replaces base entries with the same name (keyed by name).
+  scoped list; an entry with the same name deep-merges over the base entry
+  (see Deep merge below).
 - Existing users not declared are untouched (no surprise deletions).
 
 Entry schema:
@@ -49,6 +50,39 @@ Key files: reference them with
 `lookup('ansible.builtin.file', playbook_dir + '/../public_keys/<file>.pub')`
 because lookups resolve relative to the playbook directory (`playbooks/`),
 not the repo root.
+
+## Deep merge
+
+Users are defined once and merged by name. A scoped `users_accounts` entry
+with the same name as a `users_accounts_base` entry deep-merges over it: the
+scoped entry's keys win, the base entry's other keys are kept. Lists (e.g.
+`ssh_keys`, `groups`) are replaced whole, not concatenated, matching how the
+role owns those lists.
+
+Shared settings stay in one place; a host overrides only what differs:
+
+```yaml
+# group_vars/all.yml: define once; uid/gid pinned in one place
+users_accounts_base:
+  - name: deploy
+    uid: 2010
+    gid: 2010
+    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_deploy.pub') }}"
+    sudo: true
+    state: present
+
+# host_vars/somehost.yml: override just what differs on this host
+users_accounts:
+  - name: deploy
+    uid: 2011
+```
+
+Per-host presence follows from the same mechanism:
+- A base user is present everywhere; give it `state: absent` in a host's
+  `users_accounts` to leave it out there (the other fields still come from
+  the base entry).
+- A user that is not in the base is present only where it is declared, in a
+  group's or a host's `users_accounts`.
 
 ## Pinned uid/gid
 

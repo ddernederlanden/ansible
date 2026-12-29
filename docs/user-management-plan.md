@@ -58,7 +58,8 @@ matches the role name, per AGENTS.md), per the repo conventions.
 (per-host users, granular where needed). The role merges a base list from
 `group_vars/all.yml` (`user_accounts_base`) with the `user_accounts` lists
 of the groups/host the machine belongs to; entries are keyed by name (a
-more specific entry replaces a base entry with the same name).
+more specific entry deep-merges over a base entry with the same name, so a
+host can override one setting without repeating the whole entry).
 
 ```yaml
 # group_vars/all.yml: base list, applies to every host

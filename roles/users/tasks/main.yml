@@ -1,10 +1,16 @@
 ---
-- name: Merge the base and scoped user lists (keyed by name; more specific wins)
+- name: Merge the base and scoped user lists (keyed by name; scoped deep-merges over base)
   ansible.builtin.set_fact:
+    # A scoped entry with the same name deep-merges over the base entry: its
+    # keys win, the rest of the base entry is kept (lists are replaced, not merged).
     users_effective: >-
       {%- set merged = {} -%}
       {%- for entry in users_accounts_base + users_accounts -%}
+      {%- if entry['name'] in merged -%}
+      {%- set _ = merged.update({entry['name']: merged[entry['name']] | combine(entry, recursive=true)}) -%}
+      {%- else -%}
       {%- set _ = merged.update({entry['name']: entry}) -%}
+      {%- endif -%}
       {%- endfor -%}
       {{ merged.values() | list }}
 
