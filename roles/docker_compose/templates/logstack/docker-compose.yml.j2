@@ -56,7 +56,7 @@ services:
   # vmauth routes requests between VictoriaMetrics and VictoriaLogs
   vmauth:
     # renovate: datasource=docker depName=victoriametrics/vmauth
-    image: "{{ logstack_vmauth_image | default('victoriametrics/vmauth:v1.143.0') }}"
+    image: "{{ logstack_vmauth_image | default('victoriametrics/vmauth:v1.159.0') }}"
     depends_on:
       - victoriametrics
       - victorialogs
