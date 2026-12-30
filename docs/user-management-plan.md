@@ -58,7 +58,8 @@ matches the role name, per AGENTS.md), per the repo conventions.
 (per-host users, granular where needed). The role merges a base list from
 `group_vars/all.yml` (`user_accounts_base`) with the `user_accounts` lists
 of the groups/host the machine belongs to; entries are keyed by name (a
-more specific entry replaces a base entry with the same name).
+more specific entry deep-merges over a base entry with the same name, so a
+host can override one setting without repeating the whole entry).
 
 ```yaml
 # group_vars/all.yml: base list, applies to every host
@@ -164,11 +165,13 @@ Migration path:
 | --- | --- | --- | --- |
 | `ansible` (automation) | all hosts | `group_vars/all.yml` | Semaphore key + NOPASSWD sudo; protected |
 | `david` | option A: all hosts; option B: `tag_user_debian` only | group_vars or host_vars | the user from the feat-user-mgt branch |
-| `ai-agent` | unsloth host only, optional | host_vars | already exists (unsloth setup); listing it only adds key/sudo management |
+| `ai-agent` | declared centrally, opted into per host | `group_vars/all.yml` (`state: absent`) plus `host_vars/<host>.yml` (`state: present`) | service account for the ruby stack; present only where a host opts in |
 | `debian` (cloud-init) | `tag_user_debian` hosts | not listed | untouched; can be explicitly removed later (`state: absent`) once the automation user is proven |
 
 Granular where needed: group_vars for fleet-wide users, host_vars for
-host-specific ones; the merge rules above apply.
+host-specific ones; the merge rules above apply. A centrally declared user
+can be opted into per host with a one-line `state: present` (see the users
+role README, Deep merge).
 
 ### Testing
 

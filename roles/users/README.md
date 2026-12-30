@@ -14,7 +14,8 @@ ansible-playbook -i inventories/production/ playbooks/users.yml
 
 - `users_accounts_base` (`group_vars/all.yml`): base list for every host.
 - `users_accounts` (`group_vars/<group>.yml`, `host_vars/<host>.yml`):
-  adds or replaces base entries with the same name (keyed by name).
+  scoped list; an entry with the same name deep-merges over the base entry
+  (see Deep merge below).
 - Existing users not declared are untouched (no surprise deletions).
 
 Entry schema:
@@ -49,6 +50,42 @@ Key files: reference them with
 `lookup('ansible.builtin.file', playbook_dir + '/../public_keys/<file>.pub')`
 because lookups resolve relative to the playbook directory (`playbooks/`),
 not the repo root.
+
+## Deep merge
+
+Users are defined once and merged by name. A scoped `users_accounts` entry
+with the same name as a `users_accounts_base` entry deep-merges over it: the
+scoped entry's keys win, the base entry's other keys are kept. Lists (e.g.
+`ssh_keys`, `groups`) are replaced whole, not concatenated, matching how the
+role owns those lists.
+
+Shared settings stay in one place; a host overrides only what differs:
+
+```yaml
+# group_vars/all.yml: define once; uid/gid pinned in one place
+users_accounts_base:
+  - name: deploy
+    uid: 2010
+    gid: 2010
+    ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_deploy.pub') }}"
+    sudo: true
+    state: present
+
+# host_vars/somehost.yml: override just what differs on this host
+users_accounts:
+  - name: deploy
+    uid: 2011
+```
+
+Per-host presence follows from the same mechanism:
+- A base user is present everywhere; give it `state: absent` in a host's
+  `users_accounts` to leave it out there (the other fields still come from
+  the base entry).
+- The reverse opts a user in: declare it `state: absent` in the base and flip
+  it to `state: present` on the hosts that need it. That is how `ai-agent`
+  (the ruby service account) is declared once and enabled on franky only.
+- A user that is not in the base is present only where it is declared, in a
+  group's or a host's `users_accounts`.
 
 ## Pinned uid/gid
 
@@ -246,9 +283,11 @@ credentials, then switch `ansible_user` in `group_vars/all.yml` to
 
 ## Tested (docker)
 
-2026-12-19: end-to-end in a `debian:13` (trixie) docker container, connection
-plugin `community.docker.docker`, covering full group-list ownership, the
-sudo toggle, and the `login` toggle:
+### 2026-12-19: group, sudo, and login ownership
+
+End-to-end in a `debian:13` (trixie) docker container, connection plugin
+`community.docker.docker`, covering full group-list ownership, the sudo
+toggle, and the `login` toggle:
 
 | # | Scenario | Result |
 | --- | --- | --- |
@@ -316,4 +355,80 @@ ansible-playbook -i /tmp/users-test-inventory.yml playbooks/users.yml
 # flip the sudo/login toggles in the inventory and rerun to exercise the
 # removal paths; docker exec users-test id -nG <user> to inspect
 docker rm -f users-test
+```
+
+### 2026-12-30: deep merge and per-host presence
+
+Same shape as above, with a base list in `users_accounts_base` and scoped
+entries in `users_accounts`:
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | Scoped entry overriding only `uid` of a base user | merged user has the scoped uid and keeps the base `sudo: nopasswd` drop-in |
+| 2 | Scoped entry with its own `ssh_keys` | `authorized_keys` holds only the scoped keys: lists replace, never append |
+| 3 | Base users the scope does not mention | present with base uid/gid, keys, and sudo |
+| 4 | Scoped-only user (no base entry) | created with its own uid/gid |
+| 5 | Scoped `state: absent` on a base user | user and home removed, the others untouched |
+| 6 | Rerun after each phase | `changed=0` |
+| 7 | Base entry `state: absent`, host flips it to `state: present` | created with the central uid/gid from a one-line override |
+| 8 | Base entry left `state: absent` on that host | not created |
+
+```
+docker build -t users-dm-img -f - . <<'EOF'
+FROM debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3 sudo procps && rm -rf /var/lib/apt/lists/*
+EOF
+
+docker run -d --name users-dm users-dm-img sleep infinity
+sleep 2
+
+cat > /tmp/users-dm-inventory.yml <<'EOF'
+all:
+  hosts:
+    users-dm:
+      ansible_connection: community.docker.docker
+      ansible_host: users-dm
+      ansible_user: root
+  vars:
+    users_accounts_base:
+      - name: mergebase
+        uid: 2100
+        gid: 2100
+        ssh_keys: BASEKEY
+        sudo: nopasswd
+        state: present
+      - name: keepbase
+        uid: 2101
+        gid: 2101
+        state: present
+      - name: dropbase
+        uid: 2102
+        gid: 2102
+        state: present
+      - name: optin
+        uid: 2002
+        gid: 2002
+        state: absent
+    users_accounts:
+      - name: mergebase
+        uid: 2150
+        ssh_keys: SCOPEDKEY
+      - name: keepbase
+        state: present
+      - name: dropbase
+        state: absent
+      - name: addscoped
+        uid: 2103
+        gid: 2103
+        state: present
+      - name: optin
+        state: present
+EOF
+
+ansible-playbook -i /tmp/users-dm-inventory.yml playbooks/users.yml
+# to see the removal path, run once with dropbase left out of
+# users_accounts (base says present), then add the state: absent entry back
+# and rerun; drop optin from users_accounts to see the base state: absent win
+docker rm -f users-dm
 ```

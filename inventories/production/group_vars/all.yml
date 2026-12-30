@@ -30,3 +30,13 @@ users_accounts_base:
     sudo: true
     login_passwd: true
     state: present
+  # Service account for the ruby LLM stack. Absent by default: a host opts in
+  # with a one-line state: present and inherits the rest from here. Note the
+  # name clash with the unsloth VM, which has its own hand-made ai-agent user
+  # (Unsloth Studio runs as it); that host must not inherit this absent entry
+  # until it is declared for it explicitly.
+  - name: ai-agent
+    uid: 2002
+    gid: 2002
+    login: false
+    state: absent

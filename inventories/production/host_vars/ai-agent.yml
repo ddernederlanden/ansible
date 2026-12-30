@@ -1,0 +1,9 @@
+---
+# Unsloth Studio runs as this user, so it needs a real shell: login: true
+# overrides the base login: false. The account predates the users role, so
+# the pinned uid/gid from group_vars/all.yml re-pin it. The role does not
+# chown the home, so align /home/ai-agent by hand after the run.
+users_accounts:
+  - name: ai-agent
+    state: present
+    login: true
