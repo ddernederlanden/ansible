@@ -66,8 +66,8 @@ Conventions for running Docker Compose workloads from this repo
 - Relocating a bind-mount source is declarative: add `relocate_from` to a
   `volumes:` dict entry and the role stops the project, moves the old path into
   `path` with `mv`, then brings the stack back up against the new path, so the
-  move is gitops and idempotent. It suits file and ephemeral data; database
-  data dirs move with a native dump/restore.
+  move is gitops and idempotent. The stack is stopped during the move, so any
+  volume, including a database data dir, can be relocated.
 
 ## Adopting a compose app
 

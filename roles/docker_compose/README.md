@@ -63,10 +63,10 @@ declare mount ownership, then switch over).
 To move a bind-mount source to a new path from code, add `relocate_from` to a
 `volumes` dict entry. The role stops the project, moves the old path into `path`
 with `mv` (atomic on the same filesystem, and it removes the source), then the
-normal deploy step brings the stack back up against the new path. The move runs
-only while the source exists and the target is absent, so reruns are no-ops. It
-suits file and ephemeral data; move database data dirs with a native dump/restore
-instead.
+normal deploy step brings the stack back up against the new path. Because the
+stack is stopped during the move, any volume, including a database data dir, can
+be relocated. The move runs only while the source exists and the target is
+absent, so reruns are no-ops; the target's parent directory must already exist.
 
 ## Self-updating projects (handover)
 
