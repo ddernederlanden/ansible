@@ -15,6 +15,18 @@
       "matchStrings": [
         "#\\s*renovate:\\s*datasource=(?<datasource>[a-zA-Z0-9-._]+)\\s+depName=(?<depName>[^\\s]+)\\s*\\n[^\\n]*?default\\('[^']*?:(?<currentValue>[^']+)'\\)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Container images pinned as a YAML variable with a renovate comment",
+      "managerFilePatterns": [
+        "**/host_vars/**/*.yml",
+        "**/group_vars/**/*.yml",
+        "**/defaults/**/*.{yml,yaml}"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>[a-zA-Z0-9-._]+)\\s+depName=(?<depName>[^\\s]+)\\s*\\n\\w+:\\s*[^\\s:]+:(?<currentValue>[^\\s#]+)"
+      ]
     }
   ]
 }
