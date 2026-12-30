@@ -64,11 +64,10 @@ Conventions for running Docker Compose workloads from this repo
 - `state: absent` removes containers and the compose network but keeps the
   project directory and data; `remove_volumes` is never set by the role.
 - Relocating a bind-mount source is declarative: add `relocate_from` to a
-  `volumes:` dict entry and the role copies the old path into `path` once
-  (rsync or `cp -a`, attributes preserved) before the stack is recreated, so
-  the move is gitops and idempotent; `relocate_purge_old` deletes the source
-  after the stack is up. File-copy relocation suits file and ephemeral data;
-  database data dirs move with a native dump/restore.
+  `volumes:` dict entry and the role stops the project, moves the old path into
+  `path` with `mv`, then brings the stack back up against the new path, so the
+  move is gitops and idempotent. It suits file and ephemeral data; database
+  data dirs move with a native dump/restore.
 
 ## Adopting a compose app
 

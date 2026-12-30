@@ -19,7 +19,7 @@ Each entry in `docker_compose_projects`:
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
 | `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller by the shared `onepassword_secrets` library role under `no_log`, empty values fail the run |
-| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories. A dict may add `relocate_from` and `relocate_purge_old`; see Relocating bind mounts |
+| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories. A dict may add `relocate_from`; see Relocating bind mounts |
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
@@ -61,12 +61,12 @@ declare mount ownership, then switch over).
 ## Relocating bind mounts
 
 To move a bind-mount source to a new path from code, add `relocate_from` to a
-`volumes` dict entry. The role copies the old path into `path` once (rsync when
-present, else `cp -a`, preserving attributes) before the stack is recreated
-against the new path; a populated target is adopted as-is, so reruns are no-ops.
-Set `relocate_purge_old: true` to delete the old path after the stack is
-confirmed up. The copy happens while the stack runs, so it suits file and
-ephemeral data; move database data dirs with a native dump/restore instead.
+`volumes` dict entry. The role stops the project, moves the old path into `path`
+with `mv` (atomic on the same filesystem, and it removes the source), then the
+normal deploy step brings the stack back up against the new path. The move runs
+only while the source exists and the target is absent, so reruns are no-ops. It
+suits file and ephemeral data; move database data dirs with a native dump/restore
+instead.
 
 ## Self-updating projects (handover)
 

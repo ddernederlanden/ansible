@@ -1,10 +1,10 @@
 ---
 # Relocate a bind-mount source to a new path, declared with relocate_from on a
-# volumes entry. The copy runs before the stack is (re)created against the new
-# path, so a populated target is adopted as-is and reruns are no-ops. File-copy
-# relocation suits file and ephemeral data; move database data dirs with a
-# native dump/restore instead. Set relocate_purge_old to delete the source only
-# after the new stack is confirmed up.
+# volumes entry. The project is stopped, the source is moved (mv, atomic on the
+# same filesystem) into place, then the normal deploy step brings the stack back
+# up against the new path. The move runs only while the source exists and the
+# target is absent, so reruns are no-ops. File moves suit file and ephemeral
+# data; move database data dirs with a native dump/restore instead.
 - name: Collect the declared bind-mount relocations
   ansible.builtin.set_fact:
     docker_compose_relocations: >-
@@ -30,47 +30,53 @@
         label: "{{ item['path'] }}"
       register: docker_compose_relocate_dst
 
-    # The cp fallback needs the target to exist; rsync would create it too.
-    - name: Create the relocation targets
+    - name: Record the relocations that still need a move
+      ansible.builtin.set_fact:
+        docker_compose_relocate_pending: >-
+          {%- set out = [] -%}
+          {%- for i in range(docker_compose_relocations | length) -%}
+          {%- if docker_compose_relocate_src.results[i].stat.exists
+                 and not docker_compose_relocate_dst.results[i].stat.exists -%}
+          {%- set _ = out.append({
+               'from': docker_compose_relocations[i]['relocate_from'],
+               'to': docker_compose_relocations[i]['path']}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    # Moving a bind mount under a running container is unsafe; stop the project
+    # first. The on-disk (previous) compose file identifies the services.
+    - name: Stop the project before moving its bind mounts
+      community.docker.docker_compose_v2:
+        project_src: "{{ docker_compose_project_dir }}"
+        project_name: "{{ project['name'] }}"
+        state: stopped
+      when: docker_compose_relocate_pending | length > 0
+
+    - name: Stat the relocation target parents
+      ansible.builtin.stat:
+        path: "{{ item['to'] | dirname }}"
+      loop: "{{ docker_compose_relocate_pending }}"
+      loop_control:
+        label: "{{ item['to'] }}"
+      register: docker_compose_relocate_parent
+
+    # Only create a missing parent; never re-permission an existing one.
+    - name: Ensure the relocation target parents exist
       ansible.builtin.file:
-        path: "{{ item['path'] }}"
+        path: "{{ item['to'] | dirname }}"
         state: directory
         mode: "0755"
-      loop: "{{ docker_compose_relocations }}"
-      loop_control:
-        label: "{{ item['path'] }}"
-
-    - name: Detect rsync
-      ansible.builtin.command:
-        argv: [sh, -c, command -v rsync]
-      register: docker_compose_rsync
-      changed_when: false
-      failed_when: false
-
-    # Copy only while the source exists and the target is still absent, so the
-    # move happens once and later runs are idempotent no-ops.
-    - name: Copy the relocation data with rsync  # noqa: command-instead-of-module (same-host copy; synchronize is remote-only)
-      ansible.builtin.command:
-        cmd: rsync -aHAX {{ item['relocate_from'] }}/ {{ item['path'] }}/
-      loop: "{{ docker_compose_relocations }}"
+      loop: "{{ docker_compose_relocate_pending }}"
       loop_control:
         index_var: idx
-        label: "{{ item['relocate_from'] }} -> {{ item['path'] }}"
-      when:
-        - docker_compose_rsync.rc == 0
-        - docker_compose_relocate_src.results[idx].stat.exists
-        - not docker_compose_relocate_dst.results[idx].stat.exists
-      changed_when: true
+        label: "{{ item['to'] }}"
+      when: not docker_compose_relocate_parent.results[idx].stat.exists
 
-    - name: Copy the relocation data with cp
+    - name: Move the bind-mount source into place
       ansible.builtin.command:
-        cmd: cp -a {{ item['relocate_from'] }}/. {{ item['path'] }}
-      loop: "{{ docker_compose_relocations }}"
+        cmd: mv {{ item['from'] }} {{ item['to'] }}
+      loop: "{{ docker_compose_relocate_pending }}"
       loop_control:
-        index_var: idx
-        label: "{{ item['relocate_from'] }} -> {{ item['path'] }}"
-      when:
-        - docker_compose_rsync.rc != 0
-        - docker_compose_relocate_src.results[idx].stat.exists
-        - not docker_compose_relocate_dst.results[idx].stat.exists
+        label: "{{ item['from'] }} -> {{ item['to'] }}"
       changed_when: true

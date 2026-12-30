@@ -113,17 +113,3 @@
 - name: Run the handover flow for a self-updating project
   ansible.builtin.include_tasks: handover.yml
   when: project['handover'] is defined
-
-# Purge the old source only after the stack is (re)created against the new
-# path, so a failed recreate cannot delete the only copy of the data.
-- name: Remove relocated bind-mount sources
-  ansible.builtin.file:
-    path: "{{ item['relocate_from'] }}"
-    state: absent
-  loop: "{{ docker_compose_relocations | default([]) }}"
-  loop_control:
-    index_var: idx
-    label: "{{ item['relocate_from'] }}"
-  when:
-    - item['relocate_purge_old'] | default(false)
-    - docker_compose_relocate_dst.results[idx].stat.exists
