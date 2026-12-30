@@ -3,13 +3,10 @@
 # passwordless sudo) instead of root; that key is pinned to oss01.
 ansible_user: ansible
 
-# Service account that owns the model files and runs the ruby container.
-# login: false keeps it a service account (account present, no shell/SSH).
+# Opt into the ai-agent service account declared in group_vars/all.yml (it is
+# absent everywhere else); it owns the model files and runs the ruby container.
 users_accounts:
   - name: ai-agent
-    uid: 2002
-    gid: 2002
-    login: false
     state: present
 
 # Models to manage, as ruby pull aliases (see the image's docs/models.md).

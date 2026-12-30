@@ -81,6 +81,9 @@ Per-host presence follows from the same mechanism:
 - A base user is present everywhere; give it `state: absent` in a host's
   `users_accounts` to leave it out there (the other fields still come from
   the base entry).
+- The reverse opts a user in: declare it `state: absent` in the base and flip
+  it to `state: present` on the hosts that need it. That is how `ai-agent`
+  (the ruby service account) is declared once and enabled on franky only.
 - A user that is not in the base is present only where it is declared, in a
   group's or a host's `users_accounts`.
 
