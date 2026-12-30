@@ -1,0 +1,76 @@
+---
+# Relocate a bind-mount source to a new path, declared with relocate_from on a
+# volumes entry. The copy runs before the stack is (re)created against the new
+# path, so a populated target is adopted as-is and reruns are no-ops. File-copy
+# relocation suits file and ephemeral data; move database data dirs with a
+# native dump/restore instead. Set relocate_purge_old to delete the source only
+# after the new stack is confirmed up.
+- name: Collect the declared bind-mount relocations
+  ansible.builtin.set_fact:
+    docker_compose_relocations: >-
+      {{ (project['volumes'] | default([]))
+         | selectattr('relocate_from', 'defined') | list }}
+
+- name: Relocate bind-mount sources
+  when: docker_compose_relocations | length > 0
+  block:
+    - name: Stat the relocation sources
+      ansible.builtin.stat:
+        path: "{{ item['relocate_from'] }}"
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        label: "{{ item['relocate_from'] }}"
+      register: docker_compose_relocate_src
+
+    - name: Stat the relocation targets
+      ansible.builtin.stat:
+        path: "{{ item['path'] }}"
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        label: "{{ item['path'] }}"
+      register: docker_compose_relocate_dst
+
+    # The cp fallback needs the target to exist; rsync would create it too.
+    - name: Create the relocation targets
+      ansible.builtin.file:
+        path: "{{ item['path'] }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        label: "{{ item['path'] }}"
+
+    - name: Detect rsync
+      ansible.builtin.command:
+        argv: [sh, -c, command -v rsync]
+      register: docker_compose_rsync
+      changed_when: false
+      failed_when: false
+
+    # Copy only while the source exists and the target is still absent, so the
+    # move happens once and later runs are idempotent no-ops.
+    - name: Copy the relocation data with rsync  # noqa: command-instead-of-module (same-host copy; synchronize is remote-only)
+      ansible.builtin.command:
+        cmd: rsync -aHAX {{ item['relocate_from'] }}/ {{ item['path'] }}/
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        index_var: idx
+        label: "{{ item['relocate_from'] }} -> {{ item['path'] }}"
+      when:
+        - docker_compose_rsync.rc == 0
+        - docker_compose_relocate_src.results[idx].stat.exists
+        - not docker_compose_relocate_dst.results[idx].stat.exists
+      changed_when: true
+
+    - name: Copy the relocation data with cp
+      ansible.builtin.command:
+        cmd: cp -a {{ item['relocate_from'] }}/. {{ item['path'] }}
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        index_var: idx
+        label: "{{ item['relocate_from'] }} -> {{ item['path'] }}"
+      when:
+        - docker_compose_rsync.rc != 0
+        - docker_compose_relocate_src.results[idx].stat.exists
+        - not docker_compose_relocate_dst.results[idx].stat.exists
+      changed_when: true

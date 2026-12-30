@@ -63,10 +63,12 @@ Conventions for running Docker Compose workloads from this repo
   not just existence; keep cached-secret directories 0700.
 - `state: absent` removes containers and the compose network but keeps the
   project directory and data; `remove_volumes` is never set by the role.
-- Relocating a bind-mount source to a new path is not automated yet: stop the
-  stack, move the data, update `volumes:` and redeploy. Automating the move
-  (copy, then switch the mount without a full stop) is a wanted follow-up; the
-  immich v4 `./cache` mount is the first case that would benefit.
+- Relocating a bind-mount source is declarative: add `relocate_from` to a
+  `volumes:` dict entry and the role copies the old path into `path` once
+  (rsync or `cp -a`, attributes preserved) before the stack is recreated, so
+  the move is gitops and idempotent; `relocate_purge_old` deletes the source
+  after the stack is up. File-copy relocation suits file and ephemeral data;
+  database data dirs move with a native dump/restore.
 
 ## Adopting a compose app
 
