@@ -4,19 +4,24 @@
 # (https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml);
 # adopt upstream changes by updating this template. Tags and the UI port are
 # override hooks (pinned defaults); DB_PASSWORD comes from .env; bump the server
-# and machine-learning images together.
+# and machine-learning images together. Mirrored at v4.0.1: the in-container
+# upload root moved to /data and a ./cache mount was added. Postgres stays on the
+# 14-vectorchord image until the optional major upgrade (separate change).
 name: immich
 
 services:
   immich-server:
     container_name: immich_server
     # renovate: datasource=docker depName=ghcr.io/immich-app/immich-server
-    image: "{{ immich_server_image | default('ghcr.io/immich-app/immich-server:v3.4.3') }}"
+    image: "{{ immich_server_image | default('ghcr.io/immich-app/immich-server:v4.0.1') }}"
     # extends:
     #   file: hwaccel.transcoding.yml
     #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
     volumes:
-      - ${UPLOAD_LOCATION}:/usr/src/app/upload
+      # v4 moved the in-container upload root to /data; the host side is unchanged.
+      - ${UPLOAD_LOCATION}:/data
+      # Ephemeral cache (geocoding etc.); keep on local disk, not the NFS library.
+      - ./cache:/cache
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
@@ -34,7 +39,7 @@ services:
     # For hardware acceleration, add one of -[armnn, cuda, rocm, openvino, rknn] to the image tag.
     # Example tag: ${IMMICH_VERSION:-release}-cuda
     # renovate: datasource=docker depName=ghcr.io/immich-app/immich-machine-learning
-    image: "{{ immich_machine_learning_image | default('ghcr.io/immich-app/immich-machine-learning:v3.4.3') }}"
+    image: "{{ immich_machine_learning_image | default('ghcr.io/immich-app/immich-machine-learning:v4.0.1') }}"
     # extends: # uncomment this section for hardware acceleration - see https://immich.app/docs/features/ml-hardware-acceleration
     #   file: hwaccel.ml.yml
     #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
@@ -58,9 +63,9 @@ services:
   redis:
     container_name: immich_redis
     # renovate: datasource=docker depName=docker.io/valkey/valkey
-    image: "{{ immich_valkey_image | default('docker.io/valkey/valkey:9@sha256:8e8d64b405ce18f41b8e5ee20aa4687a8ed0022d1298f2ce31cdcf3a76e09411') }}"
+    image: "{{ immich_valkey_image | default('docker.io/valkey/valkey:9@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7') }}"
     healthcheck:
-      test: redis-cli ping || exit 1
+      test: redis-cli ping | grep -q PONG || exit 1
     restart: always
 
   database:
@@ -73,11 +78,13 @@ services:
       POSTGRES_DB: ${DB_DATABASE_NAME}
       POSTGRES_INITDB_ARGS: '--data-checksums'
       # Uncomment the DB_STORAGE_TYPE: 'HDD' var if your database isn't stored on SSDs
-      DB_STORAGE_TYPE: 'HDD'
+      # DB_STORAGE_TYPE: 'HDD'
     volumes:
       - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
     shm_size: 128mb
     restart: always
+    healthcheck:
+      disable: false
 
 volumes:
   model-cache:
