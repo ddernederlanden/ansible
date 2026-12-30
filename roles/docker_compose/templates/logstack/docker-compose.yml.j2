@@ -41,7 +41,7 @@ services:
   # and serving read requests.
   victoriametrics:
     # renovate: datasource=docker depName=victoriametrics/victoria-metrics
-    image: "{{ logstack_victoriametrics_image | default('victoriametrics/victoria-metrics:v1.143.0') }}"
+    image: "{{ logstack_victoriametrics_image | default('victoriametrics/victoria-metrics:v1.159.0') }}"
     ports:
       - "{{ logstack_victoriametrics_port | default(8428) }}:8428"
     volumes:
