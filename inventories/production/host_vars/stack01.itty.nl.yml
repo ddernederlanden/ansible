@@ -44,9 +44,14 @@ docker_compose_projects:
       - item: stack01-immich
         field: DB_PASSWORD
     # DB_DATA_LOCATION is relative, so ./postgres resolves to this path;
-    # vector:systemd-journal 0700 matches what the container writes.
+    # vector:systemd-journal 0700 matches what the container writes. The v4
+    # /cache mount sits beside it on local SSD (the library stays on NFS).
     volumes:
       - path: "{{ docker_compose_projects_base }}/immich/postgres"
         owner: vector
         group: systemd-journal
         mode: "0700"
+      - path: "{{ docker_compose_projects_base }}/immich/cache"
+        owner: root
+        group: root
+        mode: "0755"
