@@ -1,0 +1,63 @@
+---
+# Relocate a bind-mount source to a new path, declared with relocate_from on a
+# volumes entry. The project is stopped, the source is moved into place with mv
+# (atomic on the same filesystem), then the normal deploy step brings the stack
+# back up against the new path. Because the stack is stopped, any volume,
+# including a database data dir, can be relocated. The move runs only while the
+# source exists and the target is absent, so reruns are no-ops. The target's
+# parent directory must already exist (the project directory always does).
+- name: Collect the declared bind-mount relocations
+  ansible.builtin.set_fact:
+    docker_compose_relocations: >-
+      {{ (project['volumes'] | default([]))
+         | selectattr('relocate_from', 'defined') | list }}
+
+- name: Relocate bind-mount sources
+  when: docker_compose_relocations | length > 0
+  block:
+    - name: Stat the relocation sources
+      ansible.builtin.stat:
+        path: "{{ item['relocate_from'] }}"
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        label: "{{ item['relocate_from'] }}"
+      register: docker_compose_relocate_src
+
+    - name: Stat the relocation targets
+      ansible.builtin.stat:
+        path: "{{ item['path'] }}"
+      loop: "{{ docker_compose_relocations }}"
+      loop_control:
+        label: "{{ item['path'] }}"
+      register: docker_compose_relocate_dst
+
+    - name: Record the relocations that still need a move
+      ansible.builtin.set_fact:
+        docker_compose_relocate_moves: >-
+          {%- set out = [] -%}
+          {%- for i in range(docker_compose_relocations | length) -%}
+          {%- if docker_compose_relocate_src.results[i].stat.exists
+                 and not docker_compose_relocate_dst.results[i].stat.exists -%}
+          {%- set _ = out.append({
+               'from': docker_compose_relocations[i]['relocate_from'],
+               'to': docker_compose_relocations[i]['path']}) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    # Moving a bind mount under a running container is unsafe; stop first. The
+    # on-disk (previous) compose file identifies the services.
+    - name: Stop the project before moving its bind mounts
+      community.docker.docker_compose_v2:
+        project_src: "{{ docker_compose_project_dir }}"
+        project_name: "{{ project['name'] }}"
+        state: stopped
+      when: docker_compose_relocate_moves | length > 0
+
+    - name: Move the bind-mount source into place
+      ansible.builtin.command:
+        cmd: mv {{ item['from'] }} {{ item['to'] }}
+      loop: "{{ docker_compose_relocate_moves }}"
+      loop_control:
+        label: "{{ item['from'] }} -> {{ item['to'] }}"
+      changed_when: true

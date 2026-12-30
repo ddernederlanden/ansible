@@ -19,7 +19,7 @@ Each entry in `docker_compose_projects`:
 | `secret_files` | no | `[]` | List of `{dest, content, owner?, group?, mode?}`: files written verbatim (defaults root:root 0600), `no_log`, `diff: false`, refused when empty |
 | `env` | no | `{}` | Variables rendered into `project_dir/.env` (mode 0600, `no_log`) |
 | `onepassword_secrets` | no | `[]` | List of `{item, field, env?}`: fields fetched at runtime from 1Password Connect and merged into `.env` (`env` defaults to the field label); fetched on the controller by the shared `onepassword_secrets` library role under `no_log`, empty values fail the run |
-| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories |
+| `volumes` | no | `[]` | Host directories to create before `up` (bind-mount sources); plain path (root:root 0755) or `{path, owner?, group?, mode?}` dict for container-user-owned directories. A dict may add `relocate_from`; see Relocating bind mounts |
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
@@ -57,6 +57,16 @@ docker_compose_projects:
 Follow the standard in `docs/docker-compose.md` (mirror the live stack into
 `templates/<app>/`, hook images and ports, secrets via `onepassword_secrets:`,
 declare mount ownership, then switch over).
+
+## Relocating bind mounts
+
+To move a bind-mount source to a new path from code, add `relocate_from` to a
+`volumes` dict entry. The role stops the project, moves the old path into `path`
+with `mv` (atomic on the same filesystem, and it removes the source), then the
+normal deploy step brings the stack back up against the new path. Because the
+stack is stopped during the move, any volume, including a database data dir, can
+be relocated. The move runs only while the source exists and the target is
+absent, so reruns are no-ops; the target's parent directory must already exist.
 
 ## Self-updating projects (handover)
 

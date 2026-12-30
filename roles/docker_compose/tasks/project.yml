@@ -13,6 +13,9 @@
     state: directory
     mode: "0755"
 
+- name: Relocate bind-mount sources to their new paths
+  ansible.builtin.include_tasks: relocate.yml
+
 - name: Ensure the bind-mount source directories exist
   # Dicts set owner/group/mode for directories a non-root container user
   # writes to; plain paths stay root:root 0755.
