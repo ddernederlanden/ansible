@@ -280,9 +280,11 @@ credentials, then switch `ansible_user` in `group_vars/all.yml` to
 
 ## Tested (docker)
 
-2026-12-19: end-to-end in a `debian:13` (trixie) docker container, connection
-plugin `community.docker.docker`, covering full group-list ownership, the
-sudo toggle, and the `login` toggle:
+### 2026-12-19: group, sudo, and login ownership
+
+End-to-end in a `debian:13` (trixie) docker container, connection plugin
+`community.docker.docker`, covering full group-list ownership, the sudo
+toggle, and the `login` toggle:
 
 | # | Scenario | Result |
 | --- | --- | --- |
@@ -350,4 +352,80 @@ ansible-playbook -i /tmp/users-test-inventory.yml playbooks/users.yml
 # flip the sudo/login toggles in the inventory and rerun to exercise the
 # removal paths; docker exec users-test id -nG <user> to inspect
 docker rm -f users-test
+```
+
+### 2026-12-30: deep merge and per-host presence
+
+Same shape as above, with a base list in `users_accounts_base` and scoped
+entries in `users_accounts`:
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | Scoped entry overriding only `uid` of a base user | merged user has the scoped uid and keeps the base `sudo: nopasswd` drop-in |
+| 2 | Scoped entry with its own `ssh_keys` | `authorized_keys` holds only the scoped keys: lists replace, never append |
+| 3 | Base users the scope does not mention | present with base uid/gid, keys, and sudo |
+| 4 | Scoped-only user (no base entry) | created with its own uid/gid |
+| 5 | Scoped `state: absent` on a base user | user and home removed, the others untouched |
+| 6 | Rerun after each phase | `changed=0` |
+| 7 | Base entry `state: absent`, host flips it to `state: present` | created with the central uid/gid from a one-line override |
+| 8 | Base entry left `state: absent` on that host | not created |
+
+```
+docker build -t users-dm-img -f - . <<'EOF'
+FROM debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3 sudo procps && rm -rf /var/lib/apt/lists/*
+EOF
+
+docker run -d --name users-dm users-dm-img sleep infinity
+sleep 2
+
+cat > /tmp/users-dm-inventory.yml <<'EOF'
+all:
+  hosts:
+    users-dm:
+      ansible_connection: community.docker.docker
+      ansible_host: users-dm
+      ansible_user: root
+  vars:
+    users_accounts_base:
+      - name: mergebase
+        uid: 2100
+        gid: 2100
+        ssh_keys: BASEKEY
+        sudo: nopasswd
+        state: present
+      - name: keepbase
+        uid: 2101
+        gid: 2101
+        state: present
+      - name: dropbase
+        uid: 2102
+        gid: 2102
+        state: present
+      - name: optin
+        uid: 2002
+        gid: 2002
+        state: absent
+    users_accounts:
+      - name: mergebase
+        uid: 2150
+        ssh_keys: SCOPEDKEY
+      - name: keepbase
+        state: present
+      - name: dropbase
+        state: absent
+      - name: addscoped
+        uid: 2103
+        gid: 2103
+        state: present
+      - name: optin
+        state: present
+EOF
+
+ansible-playbook -i /tmp/users-dm-inventory.yml playbooks/users.yml
+# to see the removal path, run once with dropbase left out of
+# users_accounts (base says present), then add the state: absent entry back
+# and rerun; drop optin from users_accounts to see the base state: absent win
+docker rm -f users-dm
 ```
