@@ -41,8 +41,11 @@ ls -1t "$BACKUP_DIR"/"$PROJECT_NAME"-*.sql 2>/dev/null | tail -n +$((BACKUP_KEEP
   while IFS= read -r old; do rm -f -- "$old"; done
 {% endif %}
 
-# 2. Bring up the staged config.
-docker compose --env-file "$ENV_FILE" -f "$STAGED" -p "$PROJECT_NAME" up -d
+# 2. Bring up the staged config. A dependency that never gets healthy makes
+#    compose exit non-zero; do not let set -eu kill the script here, or the
+#    health loop below never runs and no rollback is recorded.
+docker compose --env-file "$ENV_FILE" -f "$STAGED" -p "$PROJECT_NAME" up -d || \
+  log "compose up reported an error; continuing to the healthcheck"
 
 # 3. Wait for the healthcheck. A container that goes unhealthy fails fast; one
 #    that exits is caught by the deadline.
