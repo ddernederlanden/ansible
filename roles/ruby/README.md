@@ -35,7 +35,7 @@ already has the model files it is a fast no-op.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ruby_image` | `ghcr.io/g0ldd1/ruby-gfx906:2.2.3` | Image used for the downloads; pinned tag, never `:latest`. |
+| `ruby_image` | `ghcr.io/g0ldd1/ruby-gfx906:2.2.4` | Image used for the model downloads; renovate-tracked. The compose server pins the same image in its template. |
 | `ruby_models` | `[]` | `ruby pull` aliases to manage (e.g. `qwen4`); empty means no downloads. |
 | `ruby_models_dir` | `/opt/compose/ruby/models` | Where model files live; bind-mounted at `/models` in the container. Keep in sync with the compose project's models volume. |
 | `ruby_uid` | `2002` | uid the container and the download run as; matches the `ai-agent` account. |
