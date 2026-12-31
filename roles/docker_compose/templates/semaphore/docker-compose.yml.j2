@@ -10,7 +10,7 @@ name: semaphore
 services:
   postgres:
     # renovate: datasource=docker depName=postgres
-    image: "{{ semaphore_postgres_image | default('postgres:16') }}"
+    image: "{{ semaphore_postgres_image | default('postgres:19') }}"
     container_name: semaphore-db
     restart: unless-stopped
     environment:
@@ -18,7 +18,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: semaphore
     volumes:
-      - ./data/postgres:/var/lib/postgresql/data
+      # postgres:18+ keeps PGDATA version-specific (/var/lib/postgresql/<major>/docker)
+      # and declares VOLUME /var/lib/postgresql; mount the version root so the cluster
+      # survives major bumps. See docs/docker-compose.md for the migration dance.
+      - ./data/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 10s

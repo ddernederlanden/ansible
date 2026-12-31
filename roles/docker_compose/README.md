@@ -75,8 +75,10 @@ container from inside the play. Declare a `handover` block and render the
 compose file to a staged name (`docker-compose.yml.staged`); the role then
 stages, gates, pulls, and hands the swap to a host systemd oneshot triggered
 fire-and-forget as the last action. The oneshot dumps the database, waits for
-the gated service's healthcheck, then promotes or rolls back. Schema and
-behaviour live in `docs/docker-compose.md`.
+the gated service's healthcheck, then promotes or rolls back. The dump is
+backup-only: the handover never restores it, and a rollback restores the
+previous compose config, not database data. Schema and behaviour live in
+`docs/docker-compose.md`.
 
 ## Tested (docker)
 
@@ -96,6 +98,7 @@ systemd, dockerd started manually; SSH from the controller):
 | 9 | frigate template render with hooks unset (pinned defaults) and with overrides set (image tag + ports); both renders pass `docker compose config` | Defaults and overrides render as expected |
 | 10 | immich template render with hooks unset (pinned defaults, digest pins) and with overrides set (server/ML/postgres/valkey images + UI port); both renders pass `docker compose config` | Defaults and overrides render as expected |
 | 11 | ruby template render with hooks unset (pinned image 2.2.3, port 8080, uid 2002) and with overrides set (image, port, uid/gid, models dir); both renders pass `docker compose config` | Defaults and overrides render as expected |
+| 12 | semaphore template render with hooks unset (pinned defaults incl. postgres:19 + version-root mount) and with overrides set (image, UI port); both renders pass `docker compose config` | Defaults and overrides render as expected |
 
 Handover logic (swap script and gating) was verified against a throwaway
 busybox stack: healthy promote, unhealthy rollback, no-change skip, known-bad

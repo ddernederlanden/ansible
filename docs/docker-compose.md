@@ -127,6 +127,17 @@ promotes (staged becomes live) or rolls back and writes `.last-failed`.
 The two most recent database dumps are kept in `backups/`; older ones are
 pruned.
 
+Two facts worth stating explicitly. The handover dump is a pre-swap backup
+only: the oneshot never restores it, and a rollback restores the previous
+compose config, not database data, so a database major-version migration
+needs a manual dump/restore step outside the handover. Postgres 18+ images
+changed layout: PGDATA is version-specific (`/var/lib/postgresql/<major>/docker`)
+and the declared VOLUME is `/var/lib/postgresql`, so a compose file must mount
+the version root (`./data/postgres:/var/lib/postgresql`) rather than the old
+`.../data` path, or postgres:19 refuses to start on old-style data. The image
+bump and the mount change must land together, with a one-time dump/restore
+relocation of the existing cluster (move it outside the mount root first).
+
 A rerun with no change is a no-op. A rerun whose config hashes like the last
 failure hard-errors until the template or secret changes (or `.last-failed`
 is removed). The gated service must define a healthcheck; the unit install and
