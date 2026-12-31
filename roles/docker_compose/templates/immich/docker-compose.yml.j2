@@ -79,7 +79,8 @@ services:
       # Uncomment the DB_STORAGE_TYPE: 'HDD' var if your database isn't stored on SSDs
       # DB_STORAGE_TYPE: 'HDD'
     volumes:
-      - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
+      # postgres:18+ uses version-root layout; entrypoint auto-detects existing clusters.
+      - ${DB_DATA_LOCATION}:/var/lib/postgresql
     shm_size: 128mb
     restart: always
     healthcheck:
