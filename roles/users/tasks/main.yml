@@ -14,6 +14,29 @@
       {%- endfor -%}
       {{ merged.values() | list }}
 
+- name: Collect the 1Password password declarations
+  ansible.builtin.set_fact:
+    # One env key per user so same-named fields never collide; the fetch
+    # task below reads the values back by that key.
+    users_password_items: >-
+      {%- set items = [] -%}
+      {%- for entry in users_effective if entry['password_from'] is defined -%}
+      {%- set _ = items.append({
+            'item': entry['password_from']['item'],
+            'field': entry['password_from']['field'],
+            'env': 'password-' ~ entry['name'] }) -%}
+      {%- endfor -%}
+      {{ items }}
+
+- name: Fetch the user passwords from 1Password Connect
+  # The library role delegates the fetch to the controller; it needs the
+  # Connect configuration and OP_CONNECT_TOKEN in the controller environment
+  # (the Semaphore template for this playbook must provide them).
+  ansible.builtin.include_role:
+    name: onepassword_secrets
+  vars:
+    onepassword_secrets_items: "{{ users_password_items }}"
+
 - name: Build the protected list (root plus the connection user)
   ansible.builtin.set_fact:
     users_protected_effective: >-
@@ -90,11 +113,30 @@
     comment: "{{ entry['comment'] | default(omit) }}"
     password: "{{ entry['password'] | default('' if entry['login_passwd'] | default(false) else omit) }}"
     update_password: "{{ entry['update_password'] | default('on_create' if entry['login_passwd'] | default(false) else omit) }}"
-    password_lock: "{{ true if (not (entry['login_passwd'] | default(false))) and (entry['password'] is not defined) else omit }}"
+    # password_from entries are never locked here; the dedicated task below
+    # owns their password entirely.
+    password_lock: >-
+      {{ true if (not (entry['login_passwd'] | default(false)))
+      and (entry['password'] is not defined)
+      and (entry['password_from'] is not defined) else omit }}
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
     label: "{{ entry['name'] }}"
+
+- name: Set the 1Password-managed passwords (reconciled every run)
+  # update_password: always so a rotation in 1Password lands on the next
+  # run; a password changed by hand on the host is reset to the declared one
+  # (desired state wins).
+  ansible.builtin.user:
+    name: "{{ entry['name'] }}"
+    password: "{{ onepassword_secrets_values['password-' ~ entry['name']] }}"
+    update_password: always
+  loop: "{{ users_effective | selectattr('password_from', 'defined') | list }}"
+  loop_control:
+    loop_var: entry
+    label: "{{ entry['name'] }}"
+  no_log: true
 
 - name: Read the current password state for re-enabled users
   ansible.builtin.command: "passwd -S {{ entry['name'] }}"
@@ -151,6 +193,42 @@
   loop: "{{ users_effective }}"
   loop_control:
     loop_var: entry
+    label: "{{ entry['name'] }}"
+
+- name: Stat the declared homes (ownership check)
+  ansible.builtin.stat:
+    path: "{{ entry['home'] | default(users_home_base ~ '/' ~ entry['name']) }}"
+  register: users_home_stat
+  changed_when: false
+  when:
+    - entry['state'] | default('present') == 'present'
+    - users_chown_home | bool
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    index_var: home_idx
+    label: "{{ entry['name'] }}"
+
+- name: Re-own the home directory to the declared user
+  # Self-heals homes left under an old uid after a pinned-uid re-pin (the
+  # user module changes the ID but not file ownership). Recursion only runs
+  # when the ownership actually differs, so routine runs are no-ops.
+  ansible.builtin.file:
+    path: "{{ entry['home'] | default(users_home_base ~ '/' ~ entry['name']) }}"
+    state: directory
+    owner: "{{ entry['name'] }}"
+    group: "{{ entry['group'] | default(entry['name']) }}"
+    recurse: true
+  when:
+    - entry['state'] | default('present') == 'present'
+    - users_chown_home | bool
+    - users_home_stat.results[home_idx].stat.exists | default(false)
+    - (users_home_stat.results[home_idx].stat.pw_name | default('')) != entry['name']
+      or (users_home_stat.results[home_idx].stat.gr_name | default('')) != (entry['group'] | default(entry['name']))
+  loop: "{{ users_effective }}"
+  loop_control:
+    loop_var: entry
+    index_var: home_idx
     label: "{{ entry['name'] }}"
 
 - name: Manage the sudoers drop-in for users declaring sudo

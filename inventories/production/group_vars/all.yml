@@ -20,6 +20,8 @@ users_accounts_base:
     uid: 2000
     gid: 2000
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_semaphore.pub') }}"
+    # The Semaphore controller (oss01); every controller connection must
+    # originate here or sshd rejects the key.
     ssh_from: 10.26.8.20
     sudo: nopasswd
     state: present
@@ -28,7 +30,12 @@ users_accounts_base:
     gid: 2001
     ssh_keys: "{{ lookup('ansible.builtin.file', playbook_dir + '/../public_keys/id_david.pub') }}"
     sudo: true
-    login_passwd: true
+    # Centrally managed password (1Password item users-david, standard
+    # password field); rotating it there lands on hosts at the next rollout.
+    # Replaces the self-service login_passwd flow.
+    password_from:
+      item: users-david
+      field: password
     state: present
   # Service account for the ruby LLM stack. Absent by default: a host opts in
   # with a one-line state: present and inherits the rest from here. Note the

@@ -23,6 +23,11 @@ users_shell_nologin: /usr/sbin/nologin
 # clean up).
 users_remove_home_on_delete: true
 
+# Re-own declared home directories whose ownership differs from the declared
+# user; self-heals homes left under an old uid after a pinned-uid re-pin.
+# Set false to keep the role out of home ownership entirely.
+users_chown_home: true
+
 # Range of IDs a declared user may pin (uid/gid). A reserved block above the
 # auto-assign start: Debian hands out regular user IDs from 1000 upward,
 # taking the first free one, so auto-assignment only reaches this block

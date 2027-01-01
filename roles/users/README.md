@@ -30,6 +30,10 @@ Entry schema:
                                  #   nopasswd = NOPASSWD drop-in; false/omitted = none
   login_passwd: true             # optional; human flow: empty on create, set own password
                                  #   at first login; false/omitted locks the password
+  password_from:                 # optional; {item, field}: fetch the password from
+    item: users-david            #   1Password Connect and reconcile it every run
+    field: password              #   (no_log); use instead of login_passwd for
+                                 #   centrally managed passwords
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
   login: true                    # optional; false = account present but no
@@ -103,9 +107,10 @@ useful for backups, file sharing, and audits):
   ~1000 auto-created accounts. A declaration outside the range fails the
   run before any change.
 - Migration caveat: re-pinning an account that already exists changes its ID
-  but does not rewrite file ownership. Prefer declaring the pin before the
-  account exists (fresh VM); otherwise delete and recreate, or chown the
-  files left under the old ID by hand.
+  but the user module does not rewrite file ownership. Prefer declaring the
+  pin before the account exists (fresh VM); otherwise the role re-owns the
+  home directory on the next run (`users_chown_home`, recursive, only when
+  the ownership actually differs).
 
 ## Sudo: one toggle, two modes
 
@@ -211,6 +216,21 @@ with an explicit `password` / `update_password`).
 Flow: first login with the SSH key → hook prompts → user sets their own
 password → sudo group works with that password.
 
+## Centrally managed passwords (`password_from`)
+
+An entry may declare `password_from: {item, field}` instead of the
+self-service flow: the role fetches the password from 1Password Connect on
+the controller and reconciles it on every run (`update_password: always`),
+so rotating the password in 1Password lands on hosts at the next rollout.
+The value never appears in playbook output (`no_log`), and a password
+changed by hand on the host is reset to the declared one (desired state
+wins). This replaces `login_passwd` for that user: the profile.d hook is
+removed on the next run. One password per entry; per-host entries may point
+different hosts at different items. Needs the `onepassword_secrets_*`
+configuration and `OP_CONNECT_TOKEN` in the controller environment (the
+Semaphore template for this playbook must provide them, like the
+docker_compose one does).
+
 ## Source IP restriction
 
 `ssh_from` (optional, per user) prefixes every rendered key with
@@ -276,6 +296,7 @@ credentials, then switch `ansible_user` in `group_vars/all.yml` to
 | `users_shell_default` | `/bin/bash` | Default shell |
 | `users_shell_nologin` | `/usr/sbin/nologin` | Shell pinned for `login: false` users |
 | `users_remove_home_on_delete` | `true` | `state: absent` also removes the home |
+| `users_chown_home` | `true` | Re-own declared home directories whose ownership differs (self-heals uid re-pins) |
 | `users_pinned_uid_min` | `2000` | Lowest allowed pinned uid |
 | `users_pinned_uid_max` | `2999` | Highest allowed pinned uid |
 | `users_pinned_gid_min` | `2000` | Lowest allowed pinned gid |
