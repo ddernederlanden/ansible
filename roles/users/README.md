@@ -31,8 +31,8 @@ Entry schema:
   login_passwd: true             # optional; human flow: empty on create, set own password
                                  #   at first login; false/omitted locks the password
   password_from:                 # optional; {item, field}: fetch the password from
-    item: david                  #   1Password Connect and reconcile it every run
-    field: PASSWORD              #   (no_log); use instead of login_passwd for
+    item: users-david            #   1Password Connect and reconcile it every run
+    field: password              #   (no_log); use instead of login_passwd for
                                  #   centrally managed passwords
   ssh_from: 10.26.8.20           # optional; from="..." restriction on every key
   shell: /bin/bash               # optional; default users_shell_default
