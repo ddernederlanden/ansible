@@ -5,6 +5,14 @@
 # controller-side password fetch are unaffected.
 ansible_user: ansible
 
+# The Semaphore controller runs as a docker container on this host, so its
+# SSH connection to oss01 itself arrives from the docker bridge (172.19.x)
+# rather than the SNAT'd host IP. The ansible key's from= must allow that
+# subnet too; other hosts only ever see the SNAT'd host IP.
+users_accounts:
+  - name: ansible
+    ssh_from: "10.26.8.20,172.19.0.0/16"
+
 # 1Password Connect, deployed as a plain docker_compose project.
 #
 # The credentials JSON arrives base64-encoded from Semaphore as the
