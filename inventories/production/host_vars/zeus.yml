@@ -1,2 +1,7 @@
 ---
 # ansible_host: 10.26.3.4 (this isn't needed, it's dynamic)
+
+# Bootstrapped: the ansible automation user exists and can sudo, so the
+# playbooks connect as ansible instead of root. zeus is untagged (no debian
+# user), so root was the bootstrap connection.
+ansible_user: ansible
