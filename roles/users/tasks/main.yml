@@ -125,12 +125,15 @@
     label: "{{ entry['name'] }}"
 
 - name: Set the 1Password-managed passwords (reconciled every run)
-  # update_password: always so a rotation in 1Password lands on the next
-  # run; a password changed by hand on the host is reset to the declared one
-  # (desired state wins).
+  # The module needs a hashed password, so the plaintext from 1Password is
+  # hashed here (sha512-crypt). The salt is the username, which makes the
+  # hash deterministic: an unchanged password hashes to the same value and
+  # reruns stay idempotent (changed=0) despite update_password: always.
+  # update_password: always so a rotation in 1Password lands on the next run;
+  # a password changed by hand on the host is reset to the declared one.
   ansible.builtin.user:
     name: "{{ entry['name'] }}"
-    password: "{{ onepassword_secrets_values['password-' ~ entry['name']] }}"
+    password: "{{ onepassword_secrets_values['password-' ~ entry['name']] | password_hash('sha512', entry['name'] | truncate(16, true, '')) }}"
     update_password: always
   loop: "{{ users_effective | selectattr('password_from', 'defined') | list }}"
   loop_control:

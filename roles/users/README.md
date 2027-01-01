@@ -222,6 +222,9 @@ An entry may declare `password_from: {item, field}` instead of the
 self-service flow: the role fetches the password from 1Password Connect on
 the controller and reconciles it on every run (`update_password: always`),
 so rotating the password in 1Password lands on hosts at the next rollout.
+The plaintext is hashed to sha512-crypt on the controller before it reaches
+the module (which requires a hash); the salt is the username, so an
+unchanged password hashes to the same value and reruns stay idempotent.
 The value never appears in playbook output (`no_log`), and a password
 changed by hand on the host is reset to the declared one (desired state
 wins). This replaces `login_passwd` for that user: the profile.d hook is
