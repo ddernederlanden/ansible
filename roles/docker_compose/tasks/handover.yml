@@ -1,10 +1,12 @@
 ---
 # Handover flow for a project that updates itself. Stages the new config,
-# gates on known-bad / unchanged state, pulls images, then hands the actual
-# swap to a host systemd oneshot. The oneshot runs outside this play's
-# container, so recreating the stack cannot kill the play mid-flight (the
-# whole point when Semaphore updates its own stack). Requires the gated
-# service to define a healthcheck; the script waits for it before promoting.
+# gates on known-bad / unchanged state, pulls images, and installs the swap
+# oneshot, then queues it for the deferred trigger at the end of the play
+# (see main.yml). The oneshot runs outside this play's container and waits
+# out handover.delay, so recreating the stack cannot kill the play or the
+# scheduler's result recording mid-flight (the whole point when Semaphore
+# updates its own stack). Requires the gated service to define a
+# healthcheck; the script waits for it before promoting.
 
 - name: Resolve the handover paths
   ansible.builtin.set_fact:
@@ -109,12 +111,11 @@
     daemon_reload: true
   when: docker_compose_handover_action == 'update'
 
-- name: Trigger the handover oneshot (fire-and-forget)  # noqa: command-instead-of-module (the systemd module cannot pass --no-block)
-  # Last action: --no-block returns at once, so the play ends before the
-  # stack is recreated and its own container cannot take the play with it.
-  ansible.builtin.command:
-    cmd: >-
-      systemctl start docker-compose-{{ project['name'] }}-update.service
-      --no-block
-  changed_when: true
+- name: Queue the handover for the deferred trigger
+  # The trigger fires once every project has been processed (main.yml), so a
+  # self-updating stack never recreates its container while later projects
+  # are still being deployed.
+  ansible.builtin.set_fact:
+    docker_compose_pending_handovers: >-
+      {{ (docker_compose_pending_handovers | default([])) + [project['name']] }}
   when: docker_compose_handover_action == 'update'

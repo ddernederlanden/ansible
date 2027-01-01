@@ -29,6 +29,11 @@ docker_compose_apt_cache_valid_time: 3600
 # absolute paths bypass it.
 docker_compose_projects_base: /opt/compose
 
+# Seconds a handover oneshot waits before swapping, so the triggering play
+# can finish and the scheduler record the result before a self-updating
+# stack recreates its own container. Per-project override: handover.delay.
+docker_compose_handover_delay: 15
+
 # Projects managed by this role; see README.md for the schema. Per-app
 # compose templates live in templates/<app>/.
 docker_compose_projects: []

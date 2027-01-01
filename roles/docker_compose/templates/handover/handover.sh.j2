@@ -14,10 +14,20 @@ APPLIED="{{ docker_compose_handover_applied }}"
 PROJECT_NAME="{{ project['name'] }}"
 HEALTH_CONTAINER="{{ project['handover']['healthcheck_container'] }}"
 HEALTH_TIMEOUT="{{ project['handover']['healthcheck_timeout'] | default(120) }}"
+HANDOVER_DELAY="{{ project['handover']['delay'] | default(docker_compose_handover_delay) }}"
 BACKUP_DIR="$PROJECT_DIR/backups"
 BACKUP_KEEP=2
 
 log() { echo "[handover:$PROJECT_NAME] $*"; }
+
+# 0. Grace delay. The trigger fires at the end of the play so the scheduler
+#    can record the result; the delay covers a self-updating stack
+#    recreating the very container that ran the play. Set delay: 0 to swap
+#    immediately (manual runs).
+if [ "$HANDOVER_DELAY" -gt 0 ]; then
+  log "delaying ${HANDOVER_DELAY}s before the swap"
+  sleep "$HANDOVER_DELAY"
+fi
 
 # Same hash the playbook compares, so a promote records exactly what ran.
 desired_hash() { cat "$STAGED" "$ENV_FILE" | sha256sum | cut -d' ' -f1; }
