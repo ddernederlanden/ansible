@@ -119,13 +119,20 @@ compose file to a staged name:
 ```
 
 The role stages the new config, gates on an unchanged or known-bad state (a
-sha256 over the staged compose plus `.env`), pulls the images, then triggers
-a host systemd oneshot (`docker-compose-<name>-update.service`)
-fire-and-forget as the very last action. The oneshot dumps the database,
-brings up the staged stack, waits for the gated service's healthcheck, then
-promotes (staged becomes live) or rolls back and writes `.last-failed`.
-The two most recent database dumps are kept in `backups/`; older ones are
-pruned.
+sha256 over the staged compose plus `.env`), pulls the images, and queues the
+swap. Queued oneshots (`docker-compose-<name>-update.service`) are triggered
+with `--no-block` once as the last action of the play, after every project has
+been processed: triggering mid-run would let a self-updating stack recreate
+its own container while later projects are still deploying, killing the play
+and leaving the scheduler task stuck in a running state. The oneshot then
+waits out `handover.delay` (default `docker_compose_handover_delay`, 15s)
+before swapping, so the play can finish and the scheduler record the result
+before the container running it is recreated; set `delay: 0` to swap
+immediately. The oneshot dumps the database, brings up the staged stack,
+waits for the gated service's healthcheck, then promotes (staged becomes
+live) or rolls back and writes `.last-failed`. The two most recent database
+dumps are kept in `backups/`; older ones are pruned. A play that fails before
+the trigger never swaps; the next run re-decides from the markers.
 
 Two facts worth stating explicitly. The handover dump is a pre-swap backup
 only: the oneshot never restores it, and a rollback restores the previous

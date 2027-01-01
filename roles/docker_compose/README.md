@@ -23,7 +23,7 @@ Each entry in `docker_compose_projects`:
 | `pull` | no | `missing` | Image pull policy: `missing`, `always`, `never`, `policy` |
 | `recreate` | no | `auto` | Recreate policy passed to compose |
 | `remove_orphans` | no | `false` | Remove containers for services not in the compose file |
-| `handover` | no | - | Dict enabling the self-update handover: `{db_dump?, healthcheck_container, healthcheck_timeout?}`. Stages the config, gates on an unchanged or known-bad state, pulls, then swaps via a host systemd oneshot; the compose file must render to a staged name and the gated service needs a healthcheck. See `docs/docker-compose.md` |
+| `handover` | no | - | Dict enabling the self-update handover: `{db_dump?, healthcheck_container, healthcheck_timeout?, delay?}`. Stages the config, gates on an unchanged or known-bad state, pulls, and queues a host systemd oneshot triggered after every project is processed; the swap waits out `delay` (default `docker_compose_handover_delay`) before recreating. The compose file must render to a staged name and the gated service needs a healthcheck. See `docs/docker-compose.md` |
 
 `compose_files[].src` resolves against this role's `templates/` directory;
 the `dest` values are relative to `project_dir`. Absolute paths work
@@ -73,12 +73,16 @@ absent, so reruns are no-ops; the target's parent directory must already exist.
 A stack that updates itself through this playbook cannot recreate its own
 container from inside the play. Declare a `handover` block and render the
 compose file to a staged name (`docker-compose.yml.staged`); the role then
-stages, gates, pulls, and hands the swap to a host systemd oneshot triggered
-fire-and-forget as the last action. The oneshot dumps the database, waits for
-the gated service's healthcheck, then promotes or rolls back. The dump is
-backup-only: the handover never restores it, and a rollback restores the
-previous compose config, not database data. Schema and behaviour live in
-`docs/docker-compose.md`.
+stages, gates, pulls, and queues the swap. The queued oneshots are triggered
+once as the last action of the play, after every project has been processed,
+so a self-updating stack never recreates its container while later projects
+are still deploying. The oneshot waits out `handover.delay` (default
+`docker_compose_handover_delay`, 15s) before swapping, giving the play time
+to finish and the scheduler time to record the result. The oneshot dumps the
+database, waits for the gated service's healthcheck, then promotes or rolls
+back. The dump is backup-only: the handover never restores it, and a rollback
+restores the previous compose config, not database data. Schema and behaviour
+live in `docs/docker-compose.md`.
 
 ## Tested (docker)
 

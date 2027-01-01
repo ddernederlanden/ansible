@@ -18,6 +18,10 @@
          | selectattr('onepassword_secrets', 'defined')
          | map(attribute='onepassword_secrets') | flatten }}
 
+- name: Reset the pending handover queue
+  ansible.builtin.set_fact:
+    docker_compose_pending_handovers: []
+
 - name: Record whether the host is reachable
   # An offline host gathers no facts; skip its host-side work below so one
   # powered-off host does not fail the run (the play sets ignore_unreachable).
@@ -126,3 +130,16 @@
          if (project['project_dir'] | default('') is match('^/'))
          else docker_compose_projects_base ~ '/' ~ (project['project_dir'] | default(project['name'], true)) }}
   when: docker_compose_host_reachable
+
+- name: Trigger the queued handover oneshots  # noqa: command-instead-of-module (the systemd module cannot pass --no-block)
+  # Last action of the play: --no-block returns at once, and the swap script
+  # waits out handover.delay, so the play can finish and the scheduler can
+  # record the result before a self-updating stack recreates its own
+  # container. A play that failed earlier never reaches this task; the next
+  # run re-decides from the markers and triggers again.
+  ansible.builtin.command:
+    cmd: >-
+      systemctl start docker-compose-{{ item }}-update.service
+      --no-block
+  loop: "{{ docker_compose_pending_handovers }}"
+  changed_when: true
