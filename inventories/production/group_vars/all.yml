@@ -45,5 +45,8 @@ users_accounts_base:
   - name: ai-agent
     uid: 2002
     gid: 2002
+    # Container access plus the legacy Debian users group, for the hosts
+    # that opt in (ai-agent, franky).
+    groups: [docker, users]
     login: false
     state: absent
