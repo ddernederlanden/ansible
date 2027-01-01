@@ -1,7 +1,7 @@
 ---
 # Image for model downloads; renovate-tracked. The server pins its own copy.
 # renovate: datasource=docker depName=ghcr.io/g0ldd1/ruby-gfx906
-ruby_image: ghcr.io/g0ldd1/ruby-gfx906:2.2.4
+ruby_image: ghcr.io/g0ldd1/ruby-gfx906:2.2.5
 
 # Models to manage, as ruby pull aliases (see the image's docs/models.md).
 # Empty by default: the role is a no-op until a host declares models.
