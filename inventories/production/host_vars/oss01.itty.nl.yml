@@ -1,4 +1,10 @@
 ---
+# Bootstrapped: the ansible automation user exists and can sudo, so the
+# playbooks connect as ansible instead of the bootstrap user. This only
+# changes the SSH connection user; the Connect container and the
+# controller-side password fetch are unaffected.
+ansible_user: ansible
+
 # 1Password Connect, deployed as a plain docker_compose project.
 #
 # The credentials JSON arrives base64-encoded from Semaphore as the
