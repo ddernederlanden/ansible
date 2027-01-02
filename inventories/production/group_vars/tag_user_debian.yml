@@ -1,8 +1,7 @@
 ---
-# Bootstrap user for freshly created tagged VMs: a new VM only has the
-# cloud-init debian user until the users role runs, so tagged hosts keep
-# connecting as debian. Once a host is bootstrapped, set ansible_user:
-# ansible in its host_vars (host vars beat group vars). Keeping this group
-# means automatically deployed VMs stay reachable without extra config;
-# apply the user_debian tag at VM creation (vm_template does not set it).
+# Connection user for freshly created tagged VMs only: a new VM has just the
+# cloud-init debian user until the users role runs. Once a host is
+# bootstrapped, REMOVE the user_debian tag so it falls back to the ansible
+# default in group_vars/all.yml; there is no host_vars override anymore.
+# Apply the tag at VM creation (vm_template does not set it).
 ansible_user: debian

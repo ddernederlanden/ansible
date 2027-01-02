@@ -283,10 +283,14 @@ any change).
 ## Automation user
 
 `group_vars/all.yml` declares the `ansible` user with the Semaphore
-controller key (`public_keys/id_semaphore.pub`) and a NOPASSWD sudo drop-in.
-Migration off root/debian: run the playbook once with the current
-credentials, then switch `ansible_user` in `group_vars/all.yml` to
-`ansible`. The old root/debian SSH access is not touched by this role.
+controller key (`public_keys/id_semaphore.pub`) and a NOPASSWD sudo drop-in,
+and is the default connection user (`ansible_user: ansible`): every managed
+host is bootstrapped. The cloud-init `debian` bootstrap user is offboarded
+with `state: absent` in `users_accounts_base`; that removal is only safe on
+hosts whose connection user is not debian, so a host still carrying the
+`user_debian` tag (`ansible_user: debian` in `tag_user_debian.yml`) fails
+the protected-user assert by design. Remove the tag once the host is
+bootstrapped so it falls back to the ansible default.
 
 ## Variables
 

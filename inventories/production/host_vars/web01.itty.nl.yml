@@ -1,5 +1,0 @@
----
-# Bootstrapped: the ansible automation user exists and can sudo, so the
-# playbooks connect as ansible instead of root. web01 carries no user_debian
-# tag (there is no debian user), so root was the bootstrap connection.
-ansible_user: ansible

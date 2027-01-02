@@ -1,5 +1,8 @@
 ---
-ansible_user: root
+# Default connection user: every managed host is bootstrapped (the ansible
+# account exists with the Semaphore key), so plays connect as ansible.
+# tag_user_debian.yml still overrides to debian for fresh tagged VMs.
+ansible_user: ansible
 
 # Rendered into the header of every managed file (see the templates).
 ansible_managed: "Managed by Ansible (ddernederlanden/ansible)"
@@ -49,4 +52,11 @@ users_accounts_base:
     # that opt in (ai-agent, franky).
     groups: [docker, users]
     login: false
+    state: absent
+  # Removes the cloud-init debian bootstrap user and its home now that every
+  # managed host is bootstrapped and connects as ansible. Only safe on hosts
+  # whose connection user is NOT debian: a host still carrying the
+  # user_debian tag (ansible_user=debian) fails the protected-user assert by
+  # design, until the tag is removed after bootstrapping.
+  - name: debian
     state: absent

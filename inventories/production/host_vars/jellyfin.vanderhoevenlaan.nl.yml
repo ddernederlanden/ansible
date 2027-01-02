@@ -1,4 +1,0 @@
----
-# Bootstrapped: the ansible automation user exists and can sudo, so the
-# playbooks connect as ansible instead of the bootstrap user.
-ansible_user: ansible

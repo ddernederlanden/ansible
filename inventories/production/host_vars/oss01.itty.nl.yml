@@ -1,10 +1,4 @@
 ---
-# Bootstrapped: the ansible automation user exists and can sudo, so the
-# playbooks connect as ansible instead of the bootstrap user. This only
-# changes the SSH connection user; the Connect container and the
-# controller-side password fetch are unaffected.
-ansible_user: ansible
-
 # The Semaphore controller runs as a docker container on this host, so its
 # SSH connection to oss01 itself arrives from the docker bridge (172.19.x)
 # rather than the SNAT'd host IP. The ansible key's from= must allow that
