@@ -1,8 +1,4 @@
 ---
-# Connect as the unprivileged ansible account (bootstrapped by the users
-# role) instead of the cloud-init debian user.
-ansible_user: ansible
-
 # Unsloth Studio runs as this user, so it needs a real shell: login: true
 # overrides the base login: false. The account predates the users role, so
 # the pinned uid/gid from group_vars/all.yml re-pin it; the role re-owns the

@@ -1,8 +1,4 @@
 ---
-# Connect as the unprivileged ansible account (users role: Semaphore's key +
-# passwordless sudo) instead of root; that key is pinned to oss01.
-ansible_user: ansible
-
 # Opt into the ai-agent service account declared in group_vars/all.yml (it is
 # absent everywhere else); it owns the model files and runs the ruby container.
 users_accounts:

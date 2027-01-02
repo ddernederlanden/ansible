@@ -24,6 +24,7 @@ AlmaLinux hosts, Proxmox VE for VMs, Semaphore for scheduling.
   | `unsloth.yml` | `unsloth` | Manage Unsloth Studio on the ai-agent host (unit, update, service, health) |
   | `vm_template.yml` | `vm_template` | Build Proxmox VM templates from cloud images |
   | `users.yml` | `users` | Reconcile declared users (accounts, keys, groups, sudo, shell access) |
+  | `sshd.yml` | `sshd` | Harden sshd via a validated drop-in (root/password auth off, key-only) |
 
 - `roles/<name>/`: standard role layout (`defaults/`, `tasks/`,
   `handlers/`, `templates/`, `files/`, `meta/` where applicable).
@@ -55,6 +56,7 @@ ansible-playbook -i inventories/production/ playbooks/unsloth.yml
 ansible-playbook -i inventories/production/ playbooks/vm_template.yml
 ansible-playbook -i inventories/production/ playbooks/users.yml
 ansible-playbook -i inventories/production/ playbooks/ruby.yml
+ansible-playbook -i inventories/production/ playbooks/sshd.yml
 ```
 
 ## Conventions

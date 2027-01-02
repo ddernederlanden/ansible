@@ -1,0 +1,7 @@
+---
+- name: Harden sshd via a validated drop-in (root/password auth off, key-only)
+  hosts: all
+  ignore_unreachable: true
+  become: true
+  roles:
+    - sshd

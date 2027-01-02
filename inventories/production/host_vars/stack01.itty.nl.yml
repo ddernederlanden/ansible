@@ -1,8 +1,4 @@
 ---
-# Bootstrapped: the ansible automation user exists and can sudo, so the
-# playbooks connect as ansible instead of the bootstrap user.
-ansible_user: ansible
-
 # Frigate NVR, adopted from /root/frigate-app; data lives on /mnt/frigate,
 # so the project dir only holds the rendered compose file and .env.
 docker_compose_projects:
