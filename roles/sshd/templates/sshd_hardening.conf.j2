@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# sshd hardening drop-in (roles/sshd). Debian's sshd_config includes
+# /etc/ssh/sshd_config.d/*.conf near the top and sshd is
+# first-occurrence-wins, so these directives override the main config.
+{% set directives = [] -%}
+{% if sshd_permit_root_login is defined -%}
+{% set _ = directives.append('PermitRootLogin ' ~ sshd_permit_root_login) -%}
+{% endif -%}
+{% if sshd_password_authentication is defined -%}
+{% set _ = directives.append('PasswordAuthentication ' ~ ('yes' if sshd_password_authentication | bool else 'no')) -%}
+{% endif -%}
+{% if sshd_kbd_interactive_authentication is defined -%}
+{% set _ = directives.append('KbdInteractiveAuthentication ' ~ ('yes' if sshd_kbd_interactive_authentication | bool else 'no')) -%}
+{% endif -%}
+{% if sshd_use_pam is defined -%}
+{% set _ = directives.append('UsePAM ' ~ ('yes' if sshd_use_pam | bool else 'no')) -%}
+{% endif -%}
+{{ directives | join('\n') }}

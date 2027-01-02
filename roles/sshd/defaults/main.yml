@@ -1,0 +1,21 @@
+---
+# Root login over SSH. "no" blocks root logins entirely; the ansible
+# automation account (users role) is the way in.
+sshd_permit_root_login: "no"
+
+# Password and keyboard-interactive authentication off: key-only access.
+sshd_password_authentication: false
+sshd_kbd_interactive_authentication: false
+
+# REQUIRED: the ansible account's password is locked with '!', and with
+# UsePAM no sshd rejects key auth for locked accounts; that broke web01.
+sshd_use_pam: true
+
+# Remove /root/.ssh/authorized_keys: with root login off the file is dead
+# weight and a leftover root key is an attack surface. Only the file goes;
+# /root/.ssh itself stays.
+sshd_remove_root_authorized_keys: true
+
+# Drop-in filename under /etc/ssh/sshd_config.d/; the Include glob is
+# *.conf, so keep the extension.
+sshd_dropin_name: "hardening.conf"
