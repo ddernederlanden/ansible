@@ -2,16 +2,18 @@
 
 Guidance for AI agents working in this repo.
 
-## Comment style
+## Writing style
 
-Clear, directive, short. No bloat:
+Covers code comments, `docs/`, and READMEs. Clear, directive, short; keep
+any single file or section to a 1-2 minute read.
 
+- Point form and short paragraphs; a short line beats a paragraph.
 - Explain *why*, not *what*; the code already says what.
-- One or two lines per comment; a short comment beats a paragraph.
+- Reach for a diagram when a flow or structure is clearer drawn than described.
+- Code comments stay to one or two lines.
 - No dated changelogs or task lists inside code files; those belong in git
   history or `docs/`.
-- Keep comments in English.
-- Never use em-dashes in docs or comments.
+- English only; never use em-dashes.
 
 ## Repo conventions
 
